@@ -15,7 +15,7 @@ pub fn route(api: Api) -> &'static str {
     }
 }
 
-fn effort(t: Thinking) -> &'static str {
+pub fn effort(t: Thinking) -> &'static str {
     match t {
         Thinking::Quick => "low",
         Thinking::Balanced => "medium",

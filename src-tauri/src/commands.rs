@@ -142,6 +142,12 @@ pub fn save_settings(handle: AppHandle, app: State<App>, patch: Map<String, Valu
     Ok(())
 }
 
+/// Is the user's own Claude Code there and signed in, and how?
+#[tauri::command]
+pub async fn claude_code() -> Res<breeze_core::llm::claude_code::Login> {
+    breeze_core::llm::claude_code::check().await.map_err(|e| e.message)
+}
+
 /// Add or change an endpoint. `key`: None keeps the saved one.
 #[tauri::command]
 pub fn save_endpoint(handle: AppHandle, app: State<App>, mut endpoint: Endpoint, key: Option<String>) -> Res<String> {
@@ -433,6 +439,8 @@ pub struct Line {
     model: String,
     label: String,
     used: Used,
+    /// Paid with a plan, not by the token.
+    plan: bool,
 }
 
 #[tauri::command]
@@ -452,6 +460,7 @@ pub fn costs(app: State<App>) -> Costs {
                 label: e
                     .and_then(|e| e.models.iter().find(|m| m.id == model)?.name.clone())
                     .unwrap_or_else(|| catalog::pretty(model)),
+                plan: e.is_some_and(|e| e.api == breeze_core::config::Api::ClaudeCode) && used.dollars == 0.0 && !used.unpriced,
                 used,
             }
         })

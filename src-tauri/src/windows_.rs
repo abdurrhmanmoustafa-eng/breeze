@@ -381,6 +381,8 @@ pub fn open_bar(app: &AppHandle) {
     }
     let _ = app.emit("bar-open", ());
     let v = app.state::<App>();
+    let session = v.session.clone();
+    tauri::async_runtime::spawn(async move { session.get_ready() });
     if first && v.store.get().voice.on_open {
         v.voice.set(true);
     }

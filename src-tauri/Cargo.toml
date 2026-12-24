@@ -1,6 +1,6 @@
 [package]
 name = "breeze"
-version = "0.3.0"
+version = "0.4.0"
 description = "Breeze: talk to your PC and watch it work"
 edition = "2024"
 license = "MIT"

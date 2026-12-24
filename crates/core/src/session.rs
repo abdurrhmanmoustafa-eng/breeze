@@ -134,6 +134,16 @@ impl Session {
         Session { inner }
     }
 
+    /// A task will probably follow: Claude Code takes a moment to start.
+    pub fn get_ready(&self) {
+        let c = self.inner.store.get();
+        if let Some((e, m)) = c.picked()
+            && e.api == crate::config::Api::ClaudeCode
+        {
+            llm::claude_code::warm(&m.id, c.thinking, &prompt::system(&c, catalog::space(m)));
+        }
+    }
+
     pub fn busy(&self) -> Arc<AtomicBool> {
         self.inner.busy.clone()
     }

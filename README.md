@@ -1,6 +1,6 @@
 # Breeze
 
-Breeze is a small bar at the top of your screen. Say or type what you want, and it does it in your apps with its own cursor, or draws on the screen to show you how. It works with any model you have an API key for, including custom endpoints.
+Breeze is a small bar at the top of your screen. Say or type what you want, and it does it in your apps with its own cursor, or draws on the screen to show you how. It works with any model you have an API key for, including custom endpoints, or with your own Claude subscription.
 
 ![Breeze fills in a form: its cursor glides to each field and button, with its face flying beside it](docs/breeze-at-work.gif)
 
@@ -10,6 +10,7 @@ It behaves like OpenAI's Skydive, but runs on Windows, with your own key. It is 
 
 1. Download [Breeze-setup.exe](https://github.com/abdurrhmanmoustafa-eng/breeze/releases/latest/download/Breeze-setup.exe) and run it. You need Windows 10 or 11, 64-bit. The settings open the first time.
 2. Choose **Custom** (or a service), paste the address and your key, and press **Connect**. Breeze reads the model list from the endpoint. If it has none, add models by name, such as `claude-fable-5-2` or `gpt-6.3-astra`.
+   To use a Claude plan instead of a key, see [Claude subscription](#claude-subscription).
 3. Press **Test** next to a model. This checks that it answers, sees pictures and clicks where it should. **Speed test** below the list lets it fill in a practice form and shows how fast it is.
 4. Press **Ctrl+Space** anywhere and tell Breeze what to do. You can change the shortcut in the settings (some code editors use Ctrl+Space too).
 
@@ -37,6 +38,22 @@ The colour of the icon changes in the window, in the taskbar, near the clock and
 
 Things to try: "open Notepad and write a shopping list for pancakes", "show me how to change my wallpaper", "circle the cheapest one", "make the captions bigger and yellow", "remember that I use Edge for work".
 
+## Claude subscription
+
+Breeze can run [Claude Code](https://code.claude.com/docs/en/overview), Anthropic's own program, when it is installed on your PC and you are signed in to it.
+
+1. Install Claude Code, start it once with the command `claude` and sign in.
+2. In Breeze choose **Settings, Models, Add endpoint, Claude subscription** and press **Connect**.
+
+Breeze starts that program unchanged for every step, gives it the picture and your words, and reads the answer. The sign-in stays inside Claude Code: Breeze doesn't ask for it, read it or store it. The first step of a task may start a second or two later than with a key.
+
+Any sign-in that Claude Code offers works, and you pay for it yourself:
+
+- **A Claude plan.** Steps count toward your plan's usage limits, not toward Breeze's spending limit. A long task can use up a small plan's limit quickly.
+- **An API key or a cloud provider.** Steps are billed there. Breeze estimates them at list prices and counts them toward its spending limit. If there is an `ANTHROPIC_API_KEY` on your PC beside your plan, Claude Code may use that key.
+
+Use your own sign-in only. Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) don't allow an app to offer Claude sign-in itself, or to share one person's plan with others. Breeze is not made or endorsed by Anthropic.
+
 ## Voice
 
 Choose who listens under **Settings, Voice**:
@@ -57,7 +74,7 @@ Breeze looks on GitHub for a new version when it starts and every 6 hours, fetch
 
 ## Safety and privacy
 
-- While it works on a request, Breeze sends pictures of your screen, the names of the controls in the front window and your words to the endpoint you picked. Between requests it looks at nothing.
+- While it works on a request, Breeze sends pictures of your screen, the names of the controls in the front window and your words to the endpoint you picked, or to Claude through your Claude Code. Between requests it looks at nothing.
 - To find new versions Breeze asks GitHub, which sees your internet address like any website does. Nothing else about you goes there.
 - Your key is kept in Windows Credential Manager, not in a file.
 - Windows of common password managers, and of the apps you list under **Settings, Privacy**, are blacked out before a picture is sent. Breeze doesn't read, click or type in them.
@@ -80,7 +97,7 @@ The program is then in `target\release`, and its installer in `target\release\bu
 cargo test -p breeze-core
 ```
 
-runs the tests of the engine against a stand-in endpoint. `scripts\release.ps1` builds, signs and publishes a version; the start of that file says how. A copy you publish yourself needs your own key and address under `plugins.updater` in `src-tauri/tauri.conf.json`, and your own address in `src-tauri/src/update.rs`. `crates/core/examples/drive.rs` tries the engine on the real desktop in a small window of its own.
+runs the tests of the engine against a stand-in endpoint and a stand-in for Claude Code. `scripts\release.ps1` builds, signs and publishes a version; the start of that file says how. A copy you publish yourself needs your own key and address under `plugins.updater` in `src-tauri/tauri.conf.json`, and your own address in `src-tauri/src/update.rs`. `crates/core/examples/drive.rs` tries the engine on the real desktop in a small window of its own.
 
 | Folder | What it holds |
 |---|---|
@@ -89,7 +106,7 @@ runs the tests of the engine against a stand-in endpoint. `scripts\release.ps1` 
 | `src` | The bar, overlay and settings |
 | `vendor/freefall` | Parts of Freefall (MIT). One change: `windows/src/win/ax.rs` also reads web pages inside other apps |
 
-For testing, `BREEZE_DATA_DIR` moves the settings file, `BREEZE_KEY_SPACE` keeps test keys apart and lets a test copy run beside yours without updates, and `BREEZE_VISIBLE_TO_CAPTURE=1` lets screenshots show Breeze. `--quiet` starts it in the tray, `--practice` opens only the speed test's form.
+For testing, `BREEZE_DATA_DIR` moves the settings file, `BREEZE_KEY_SPACE` keeps test keys apart and lets a test copy run beside yours without updates, `BREEZE_CLAUDE_CODE` names the program to use as Claude Code and `BREEZE_VISIBLE_TO_CAPTURE=1` lets screenshots show Breeze. `--quiet` starts it in the tray, `--practice` opens only the speed test's form.
 
 ## Licence
 

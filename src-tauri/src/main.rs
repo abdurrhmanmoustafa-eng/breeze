@@ -129,6 +129,7 @@ fn main() {
             commands::speaking,
             commands::save_settings,
             commands::save_endpoint,
+            commands::claude_code,
             commands::delete_endpoint,
             commands::fetch_models,
             commands::add_model,

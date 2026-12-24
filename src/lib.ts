@@ -2,7 +2,8 @@ import { invoke as raw } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 
-export type Api = "auto" | "chat" | "responses" | "anthropic";
+/** `claude_code`: the user's own Claude Code on this PC, not an address. */
+export type Api = "auto" | "chat" | "responses" | "anthropic" | "claude_code";
 export type Model = {
   id: string;
   name: string | null;

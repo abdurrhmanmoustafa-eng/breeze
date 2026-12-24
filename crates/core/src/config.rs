@@ -17,6 +17,8 @@ pub enum Api {
     Responses,
     /// Anthropic Messages.
     Anthropic,
+    /// Not an address: the user's own Claude Code on this PC.
+    ClaudeCode,
 }
 
 /// How a model writes screen positions.

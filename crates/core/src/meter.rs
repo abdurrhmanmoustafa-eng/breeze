@@ -115,6 +115,11 @@ pub fn price(c: &Config, endpoint: &str, model: &str) -> Option<Price> {
     if let Some(p) = e.models.iter().find(|m| m.id == model).and_then(|m| m.price.clone()) {
         return Some(p);
     }
+    if e.api == crate::config::Api::ClaudeCode {
+        use crate::llm::claude_code::{by_plan, full_name};
+        // A plan is not paid by the token.
+        return if by_plan() { Some(Price { input: 0.0, output: 0.0, cached: None }) } else { list_price(full_name(model)) };
+    }
     let free = crate::llm::is_local(&e.base_url).then_some(Price { input: 0.0, output: 0.0, cached: None });
     list_price(model).or(free)
 }

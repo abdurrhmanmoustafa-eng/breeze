@@ -1,6 +1,6 @@
 [package]
 name = "breeze-core"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -16,7 +16,7 @@ regex.workspace = true
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream", "json", "multipart", "http2", "system-proxy"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util"] }
 cpal = "0.18"
 tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
 

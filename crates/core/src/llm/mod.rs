@@ -3,6 +3,7 @@
 //! own error and not sent again (`Learned`).
 
 pub mod catalog;
+pub mod claude_code;
 pub mod probe;
 mod sse;
 mod wire;
@@ -153,6 +154,10 @@ pub fn is_exposed(url: &str) -> bool {
 
 impl Line {
     pub fn check(&self) -> Result<(), Error> {
+        // A program on this PC has no address.
+        if self.endpoint.api == Api::ClaudeCode {
+            return Ok(());
+        }
         let base = tidy_base(&self.endpoint.base_url);
         match reqwest::Url::parse(&base) {
             Ok(u) if matches!(u.scheme(), "http" | "https") => {}
@@ -244,6 +249,9 @@ impl Line {
         on_text: &mut (dyn FnMut(&str) + Send),
     ) -> Result<Usage, Error> {
         self.check()?;
+        if self.endpoint.api == Api::ClaudeCode {
+            return claude_code::stream(model, ask, on_text).await;
+        }
         let fixed = (self.endpoint.api != Api::Auto).then_some(self.endpoint.api).or(learned.api);
         let apis = match fixed {
             Some(a) => vec![a],
@@ -389,6 +397,10 @@ impl Line {
     /// The endpoint's model list.
     pub async fn models(&self) -> Result<Vec<Model>, Error> {
         self.check()?;
+        if self.endpoint.api == Api::ClaudeCode {
+            claude_code::check().await?;
+            return Ok(claude_code::models());
+        }
         let mut last = None;
         let first = if self.endpoint.api == Api::Anthropic { Api::Anthropic } else { Api::Chat };
         for api in [first, Api::Anthropic] {

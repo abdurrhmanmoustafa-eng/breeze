@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "breeze"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "breeze-core",
  "serde",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "breeze-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "cpal",
