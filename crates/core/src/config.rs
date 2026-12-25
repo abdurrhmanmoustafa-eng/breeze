@@ -96,6 +96,8 @@ pub struct Endpoint {
     pub models: Vec<Model>,
     /// The user accepted sending the key over an unencrypted address.
     pub allow_http: bool,
+    /// Claude Code: go with the API key set on this PC and not with the plan.
+    pub use_key: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

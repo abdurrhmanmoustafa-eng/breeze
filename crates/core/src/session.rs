@@ -140,7 +140,7 @@ impl Session {
         if let Some((e, m)) = c.picked()
             && e.api == crate::config::Api::ClaudeCode
         {
-            llm::claude_code::warm(&m.id, c.thinking, &prompt::system(&c, catalog::space(m)));
+            llm::claude_code::warm(&m.id, e.use_key, c.thinking, &prompt::system(&c, catalog::space(m)));
         }
     }
 

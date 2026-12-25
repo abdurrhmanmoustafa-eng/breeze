@@ -47,10 +47,14 @@ Breeze can run [Claude Code](https://code.claude.com/docs/en/overview), Anthropi
 
 Breeze starts that program unchanged for every step, gives it the picture and your words, and reads the answer. The sign-in stays inside Claude Code: Breeze doesn't ask for it, read it or store it. The first step of a task may start a second or two later than with a key.
 
+Breeze shows the models that Claude Code offers with your sign-in, from Claude Opus 5.6 to Claude Haiku 4.5, and looks for new ones each time it starts. You can add others by name.
+
 Any sign-in that Claude Code offers works, and you pay for it yourself:
 
 - **A Claude plan.** Steps count toward your plan's usage limits, not toward Breeze's spending limit. A long task can use up a small plan's limit quickly.
-- **An API key or a cloud provider.** Steps are billed there. Breeze estimates them at list prices and counts them toward its spending limit. If there is an `ANTHROPIC_API_KEY` on your PC beside your plan, Claude Code may use that key.
+- **An API key or a cloud provider.** Steps are billed there. Breeze estimates them at list prices and counts them toward its spending limit.
+
+If your PC has both, a plan and a key (`ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` or `ANTHROPIC_BASE_URL`), Claude Code by itself would use the key. Breeze starts it with your plan, unless you choose **The API key on this PC** under **Edit**. With a key, your words and pictures go to the address that is set for it, so Breeze never switches to the key by itself.
 
 Use your own sign-in only. Anthropic's [rules](https://code.claude.com/docs/en/legal-and-compliance) don't allow an app to offer Claude sign-in itself, or to share one person's plan with others. Breeze is not made or endorsed by Anthropic.
 

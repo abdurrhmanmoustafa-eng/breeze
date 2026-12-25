@@ -28,6 +28,8 @@ export type Endpoint = {
   headers: [string, string][];
   models: Model[];
   allow_http: boolean;
+  /** Claude Code: the API key set on this PC, not the plan. */
+  use_key: boolean;
 };
 export type Voice = {
   on_open: boolean;

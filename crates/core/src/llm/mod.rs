@@ -250,7 +250,7 @@ impl Line {
     ) -> Result<Usage, Error> {
         self.check()?;
         if self.endpoint.api == Api::ClaudeCode {
-            return claude_code::stream(model, ask, on_text).await;
+            return claude_code::stream(model, self.endpoint.use_key, ask, on_text).await;
         }
         let fixed = (self.endpoint.api != Api::Auto).then_some(self.endpoint.api).or(learned.api);
         let apis = match fixed {
@@ -398,8 +398,7 @@ impl Line {
     pub async fn models(&self) -> Result<Vec<Model>, Error> {
         self.check()?;
         if self.endpoint.api == Api::ClaudeCode {
-            claude_code::check().await?;
-            return Ok(claude_code::models());
+            return claude_code::models(self.endpoint.use_key).await;
         }
         let mut last = None;
         let first = if self.endpoint.api == Api::Anthropic { Api::Anthropic } else { Api::Chat };

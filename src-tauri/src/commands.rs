@@ -144,8 +144,8 @@ pub fn save_settings(handle: AppHandle, app: State<App>, patch: Map<String, Valu
 
 /// Is the user's own Claude Code there and signed in, and how?
 #[tauri::command]
-pub async fn claude_code() -> Res<breeze_core::llm::claude_code::Login> {
-    breeze_core::llm::claude_code::check().await.map_err(|e| e.message)
+pub async fn claude_code(use_key: bool) -> Res<breeze_core::llm::claude_code::Found> {
+    breeze_core::llm::claude_code::check(use_key).await.map_err(|e| e.message)
 }
 
 /// Add or change an endpoint. `key`: None keeps the saved one.
@@ -227,6 +227,12 @@ pub async fn fetch_models(handle: AppHandle, app: State<'_, App>, id: String) ->
             .collect();
         let missing: Vec<Model> = old.into_iter().filter(|o| o.manual && !e.models.iter().any(|m| m.id == o.id)).collect();
         e.models.extend(missing);
+        if e.api == breeze_core::config::Api::ClaudeCode
+            && let Some(p) = c.pick.as_mut().filter(|p| p.endpoint == id && !e.models.iter().any(|m| m.id == p.model))
+            && let Some(m) = breeze_core::llm::claude_code::instead(&p.model, &e.models)
+        {
+            p.model = m.id.clone();
+        }
         if c.pick.is_none() {
             // Something that works out of the box beats an empty picker.
             let good = e.models.iter().find(|m| catalog::card(m).blocked.is_none() && catalog::card(m).vision == Some(true) && catalog::card(m).trait_ == "strong");

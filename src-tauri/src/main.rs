@@ -206,6 +206,14 @@ fn main() {
             if std::env::var_os("BREEZE_KEY_SPACE").is_none() {
                 update::start(app.handle());
             }
+            // Claude Code may have learned about new models since last time.
+            for e in store.get().endpoints.into_iter().filter(|e| e.api == breeze_core::config::Api::ClaudeCode) {
+                let h = h.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                    let _ = commands::fetch_models(h.clone(), h.state::<App>(), e.id).await;
+                });
+            }
             let keys = store.get().shortcut;
             if let Err(e) = use_shortcut(&h, &keys) {
                 *app.state::<App>().shortcut_problem.lock().unwrap() = Some(e);

@@ -119,7 +119,7 @@ function Choice<T extends string>({ name, value, options, set }: { name: string;
   return (
     <div className="seg" role="radiogroup" aria-label={name}>
       {options.map(([id, text]) => (
-        <button key={id} role="radio" aria-checked={value === id} onClick={() => set(id)}>
+        <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => set(id)}>
           {text}
         </button>
       ))}
@@ -183,11 +183,11 @@ function EndpointCard({ boot, e, edit }: { boot: Boot; e: Endpoint; edit: () => 
         <div>
           <h2>{e.name}</h2>
           <small>
-            {e.api === "claude_code" ? "Your own Claude Code on this PC" : `${e.base_url} · ${boot.keys.includes(e.id) ? "key saved" : "no key"}`}
+            {e.api === "claude_code" ? `Your own Claude Code on this PC${e.use_key ? " · with the API key set on it" : ""}` : `${e.base_url} · ${boot.keys.includes(e.id) ? "key saved" : "no key"}`}
           </small>
         </div>
         <button className="plain" onClick={refresh} disabled={busy}>
-          <RefreshCw size={14} className={busy ? "spin" : ""} /> {busy ? "Reading" : e.api === "claude_code" ? "Check again" : "Refresh models"}
+          <RefreshCw size={14} className={busy ? "spin" : ""} /> {busy ? "Reading" : "Refresh models"}
         </button>
         <button className="plain" onClick={edit}>
           Edit
@@ -253,7 +253,7 @@ function EndpointCard({ boot, e, edit }: { boot: Boot; e: Endpoint; edit: () => 
           void invoke("add_model", { endpoint: e.id, model: name }).then(() => setName(""), (err) => setNote(String(err)));
         }}
       >
-        <input placeholder={`Add a model by name, such as ${e.api === "claude_code" ? "claude-opus-5-6" : "gpt-6.3-astra"}`} value={name} onChange={(x) => setName(x.target.value)} />
+        <input placeholder={`Add a model by name, such as ${e.api === "claude_code" ? "claude-sonnet-4-6" : "gpt-6.3-astra"}`} value={name} onChange={(x) => setName(x.target.value)} />
         <button className="plain" disabled={!name.trim()}>
           Add
         </button>
@@ -271,7 +271,7 @@ const hostOf = (url: string) => {
 };
 
 function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; back: (() => void) | null }) {
-  const blank: Endpoint = { id: "", name: "My endpoint", preset: "custom", base_url: "", api: "auto", headers: [], models: [], allow_http: false };
+  const blank: Endpoint = { id: "", name: "My endpoint", preset: "custom", base_url: "", api: "auto", headers: [], models: [], allow_http: false, use_key: false };
   const [e, setE] = useState<Endpoint>(old ?? blank);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState("");
@@ -280,7 +280,7 @@ function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; b
   const [sure, setSure] = useState(false);
   const has = !!old && boot.keys.includes(old.id);
   const program = e.api === "claude_code";
-  const [ready, setReady] = useState(false);
+  const [login, setLogin] = useState<Login | null>(null);
   const set = (p: Partial<Endpoint>) => setE((x) => ({ ...x, ...p }));
   const preset = PRESETS.find((p) => p.id === e.preset);
   const exposed = /^http:\/\/(?!localhost|127\.|\[::1\])/i.test(e.base_url.trim());
@@ -288,7 +288,7 @@ function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; b
     setProblem("");
     setBusy("Saving");
     try {
-      const id = await invoke<string>("save_endpoint", { endpoint: e, key: key || null });
+      const id = await invoke<string>("save_endpoint", { endpoint: program && login ? { ...e, use_key: login.how === "key" } : e, key: key || null });
       setKey("");
       setBusy("Reading the model list");
       // The endpoint is saved either way; models can be added by name.
@@ -333,7 +333,7 @@ function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; b
           {preset?.hint && <p className="hint">{preset.hint}</p>}
         </>
       )}
-      {program && <ClaudeCode ready={setReady} />}
+      {program && <ClaudeCode useKey={e.use_key} choose={(use_key) => set({ use_key })} found={setLogin} />}
       {!program && (
         <>
           <label>
@@ -404,11 +404,11 @@ function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; b
       )}
       {!old && (
         <p className="who">
-          While it works on a request, Breeze sends pictures of your screen and your words to <b>{program ? "Claude, through your Claude Code" : hostOf(e.base_url) || "this address"}</b>. You can keep apps out of the pictures under Privacy.
+          While it works on a request, Breeze sends pictures of your screen and your words to <b>{program ? (login?.address ? `${login.address}, through your Claude Code` : "Claude, through your Claude Code") : hostOf(e.base_url) || "this address"}</b>. You can keep apps out of the pictures under Privacy.
         </p>
       )}
       <div className="row">
-        <button className="solid" disabled={!!busy || (program && !old && !ready)}>
+        <button className="solid" disabled={!!busy || (program && !old && !login)}>
           {busy || (old ? "Save" : "Connect")}
         </button>
         {old && (
@@ -426,23 +426,28 @@ function EndpointForm({ boot, old, back }: { boot: Boot; old: Endpoint | null; b
   );
 }
 
-type Login = { how: "plan" | "cloud"; name: string } | { how: "key" };
+type Login = ({ how: "plan" | "cloud"; name: string } | { how: "key" }) & { address: string | null; both: boolean };
 
 /** Finds the user's own Claude Code and says what is missing. */
-function ClaudeCode({ ready }: { ready: (on: boolean) => void }) {
+function ClaudeCode({ useKey, choose, found }: { useKey: boolean; choose: (key: boolean) => void; found: (l: Login | null) => void }) {
   const [state, setState] = useState<Login | { problem: string } | null>(null);
   const look = () => {
-    setState(null);
-    ready(false);
-    invoke<Login>("claude_code").then(
+    let gone = false;
+    setState((s) => (s && "both" in s && s.both ? s : null));
+    found(null);
+    invoke<Login>("claude_code", { useKey }).then(
       (login) => {
+        if (gone) return;
         setState(login);
-        ready(true);
+        found(login);
       },
-      (err) => setState({ problem: String(err) }),
+      (err) => !gone && setState({ problem: String(err) }),
     );
+    return () => {
+      gone = true;
+    };
   };
-  useEffect(look, []);
+  useEffect(look, [useKey]);
   return (
     <div className="group">
       <p className="hint">Breeze starts the Claude Code program on this PC for each step, with your own sign-in. It never sees your login. With a Claude plan, every step counts toward your plan's usage limits.</p>
@@ -454,12 +459,32 @@ function ClaudeCode({ ready }: { ready: (on: boolean) => void }) {
           {state.how === "cloud" && `, signed in through ${state.name}`}.
         </p>
       )}
-      {state && "how" in state && state.how === "key" && <p className="hint">It has an API key on this PC, so steps can be billed to that key instead of a plan.</p>}
+      {state && "how" in state && state.both && (
+        <div className="group">
+          <b>Sign-in</b>
+          <Choice
+            name="Sign-in"
+            value={useKey ? "key" : "plan"}
+            set={(v) => choose(v === "key")}
+            options={[
+              ["plan", "My Claude plan"],
+              ["key", "The API key on this PC"],
+            ]}
+          />
+          <small>This PC also has an API key or an address set for Claude Code. By itself Claude Code would use that and not your plan.</small>
+        </div>
+      )}
+      {state && "how" in state && state.how === "key" && <p className="hint">Steps are billed to the API key that is set for Claude Code on this PC.</p>}
+      {state && "how" in state && state.address && (
+        <p className="hint">
+          Your words and pictures of your screen go to <b>{state.address}</b>, the address set for Claude Code on this PC, and not to Anthropic.
+        </p>
+      )}
       {state && "how" in state && state.how === "cloud" && <p className="hint">Steps are billed there.</p>}
       {state && "problem" in state && (
         <>
           <p className="problem">{state.problem}</p>
-          <button type="button" className="plain" onClick={look}>
+          <button type="button" className="plain" onClick={() => void look()}>
             <RefreshCw size={14} /> Check again
           </button>
         </>
