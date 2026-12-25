@@ -40,16 +40,12 @@ fn style(w: &WebviewWindow, bits: WINDOW_EX_STYLE, on: bool) {
     }
 }
 
-/// Let clicks through to what is below, or take them.
+/// Let clicks through to what is below, or take them. Both styles go
+/// together. Without the layered one, Windows does not pass clicks on to
+/// another program. But a window that keeps it takes clicks only where it was
+/// when it got the style: whatever it grows by later is dead.
 pub fn click_through(w: &WebviewWindow, on: bool) {
-    style(w, WS_EX_TRANSPARENT, on);
-}
-
-/// The overlay lets clicks through, except on a drawing's close button. Both
-/// styles go together: a layered window nobody painted through the old calls
-/// counts as empty, so clicks would still fall through it.
-pub fn overlay_solid(w: &WebviewWindow, on: bool) {
-    style(w, WS_EX_LAYERED | WS_EX_TRANSPARENT, !on);
+    style(w, WS_EX_LAYERED | WS_EX_TRANSPARENT, on);
 }
 
 /// Show without taking the focus.
@@ -104,8 +100,6 @@ pub fn create(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     fit_overlays(h);
     let bar = base(h, "bar")?;
     bar.set_size(PhysicalSize::new(640u32, 90u32))?;
-    // Layered, or Windows would not pass clicks on to another program.
-    style(&bar, WS_EX_LAYERED, true);
     square(&bar);
     set_capture(h);
     follow_pointer(h.clone());
@@ -124,7 +118,7 @@ fn fit_overlays(app: &AppHandle) {
             Some(o) => o,
             None => {
                 let Ok(o) = base(app, &label) else { continue };
-                overlay_solid(&o, false);
+                click_through(&o, true);
                 square(&o);
                 set_capture(app);
                 o

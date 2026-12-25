@@ -351,7 +351,7 @@ pub fn windows_settings(page: String) -> Res<()> {
 /// Let the overlay take clicks: only while the pointer is on a close button.
 #[tauri::command]
 pub fn overlay_solid(window: tauri::WebviewWindow, on: bool) {
-    windows_::overlay_solid(&window, on);
+    windows_::click_through(&window, !on);
 }
 
 #[tauri::command]
