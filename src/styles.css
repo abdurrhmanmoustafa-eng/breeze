@@ -331,11 +331,11 @@ button:disabled {
   stroke: var(--paper);
   stroke-width: 2;
 }
-/* Out with the cursor: its place closes up until it is back. */
+/* Out with the cursor: its place closes up until it sets off for home. */
 .away .mark {
   visibility: hidden;
 }
-.top.away {
+.top.shut {
   padding-top: 8px;
 }
 .pill {

@@ -43,6 +43,8 @@ export function Bar() {
   const flashing = useRef(0);
   const failed = useRef(false);
   const [away, setAway] = useState(false);
+  /** On its way home: its place opens now, before anyone reaches for a card. */
+  const [back, setBack] = useState(false);
   const trip = useRef({ out: false, away: false, coming: false, timers: [] as number[] }).current;
   const input = useRef<HTMLInputElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -81,6 +83,7 @@ export function Bar() {
   const leaveBar = () => {
     trip.timers.forEach(clearTimeout);
     trip.coming = false;
+    setBack(false);
     if (trip.away) return;
     trip.away = true;
     tell();
@@ -90,12 +93,14 @@ export function Bar() {
     trip.timers.forEach(clearTimeout);
     trip.away = trip.coming = false;
     setAway(false);
+    setBack(false);
   };
   /** It comes back to a bar that may still be changing its shape. */
   const comeHome = () => {
     if (!trip.away) return;
     trip.timers.forEach(clearTimeout);
     trip.coming = true;
+    setBack(true);
     trip.timers = [...[30, 150, 420, 800].map((ms) => window.setTimeout(tell, ms)), window.setTimeout(land, 2600)];
   };
   useApp("landed", () => trip.coming && land());
@@ -279,9 +284,11 @@ export function Bar() {
             : state);
   const listens = hearing?.state === "ready" && config.voice.ears === "local" && !config.voice.told && typing && !busy && picked;
 
+  const card = !!(ask || question || error || reply);
+
   return (
     <div className="frame" ref={frame} data-dock={config.dock}>
-      <div className={`top ${away ? "away" : ""}`}>
+      <div className={`top ${away ? "away" : ""} ${away && !back && !card ? "shut" : ""}`}>
         <button
           ref={mark}
           className="mark"
