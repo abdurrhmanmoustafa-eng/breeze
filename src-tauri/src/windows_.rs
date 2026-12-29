@@ -4,7 +4,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use breeze_core::config::Dock;
+use breeze_core::config::{Dock, Ears};
 use breeze_core::event::{Event, Phase};
 use breeze_core::{eyes, opener};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
@@ -214,11 +214,9 @@ pub fn before(app: &AppHandle, e: &Event) {
     }
     match e {
         Event::Cursor { .. } | Event::Draw { .. } | Event::Say { .. } | Event::Tasks { .. } => raise(app),
-        Event::Phase { phase: Phase::Confirming | Phase::Asking, .. } | Event::Error { .. } => {
-            if let Some(b) = app.get_webview_window("bar") {
-                show_bar(app, &b);
-            }
-        }
+        Event::Phase { phase: Phase::Confirming | Phase::Asking, .. } | Event::Error { .. } => show_bar(app),
+        // Called by its name, or with a task: it comes out.
+        Event::Heard { whose: "mine" | "name", .. } => show_bar(app),
         _ => {}
     }
 }
@@ -347,12 +345,29 @@ fn remember_window(app: &AppHandle) {
     }
 }
 
-fn show_bar(app: &AppHandle, bar: &WebviewWindow) {
+/// Show the bar without the keyboard. If it was away, it only visits: it
+/// leaves by itself when all is done.
+fn show_bar(app: &AppHandle) {
+    let Some(bar) = app.get_webview_window("bar") else { return };
     if !app.state::<App>().open.swap(true, Ordering::SeqCst) {
         remember_window(app);
+        if let Ok(size) = bar.outer_size() {
+            place(app, &bar, size.width, size.height);
+        }
+        let _ = app.emit("bar-visit", ());
+        hear(app);
     }
     let _ = app.emit("bar-shown", true);
-    show_quietly(bar);
+    show_quietly(&bar);
+}
+
+/// Listen or don't, as things are now. On this PC the ears are always open:
+/// what they hear stays here. The other ways send sound away or cost money,
+/// so they listen while the bar is open.
+pub fn hear(app: &AppHandle) {
+    let a = app.state::<App>();
+    let v = a.store.get().voice;
+    a.voice.set(v.listen && (v.ears == Ears::Local || a.open.load(Ordering::SeqCst)));
 }
 
 pub fn settings_open(app: &AppHandle) -> bool {
@@ -363,7 +378,7 @@ pub fn settings_open(app: &AppHandle) -> bool {
 pub fn open_bar(app: &AppHandle) {
     let Some(bar) = app.get_webview_window("bar") else { return };
     remember_window(app);
-    let first = !app.state::<App>().open.swap(true, Ordering::SeqCst);
+    app.state::<App>().open.store(true, Ordering::SeqCst);
     let Ok(size) = bar.outer_size() else { return };
     place(app, &bar, size.width, size.height);
     let _ = app.emit("bar-shown", true);
@@ -374,12 +389,9 @@ pub fn open_bar(app: &AppHandle) {
         opener::focus(w.0 as isize);
     }
     let _ = app.emit("bar-open", ());
-    let v = app.state::<App>();
-    let session = v.session.clone();
+    let session = app.state::<App>().session.clone();
     tauri::async_runtime::spawn(async move { session.get_ready() });
-    if first && v.store.get().voice.on_open {
-        v.voice.set(true);
-    }
+    hear(app);
 }
 
 /// The bar has a small job to do without the keyboard: give the user's app
@@ -401,7 +413,7 @@ pub fn give_focus_back(app: &AppHandle) {
 pub fn close_bar(app: &AppHandle) {
     let a = app.state::<App>();
     a.open.store(false, Ordering::SeqCst);
-    a.voice.set(false);
+    hear(app);
     give_focus_back(app);
     if let Some(bar) = app.get_webview_window("bar") {
         hide(&bar);

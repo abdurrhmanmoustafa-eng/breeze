@@ -30,7 +30,7 @@ pub struct Boot {
     version: String,
     /// This window's monitor, in physical pixels: x, y, w, h.
     screen: [f64; 4],
-    mic: bool,
+    hearing: breeze_core::event::Hearing,
     cost: Cost,
 }
 
@@ -53,7 +53,7 @@ pub fn boot(window: tauri::WebviewWindow, app: State<App>) -> Boot {
         problem: app.shortcut_problem.lock().unwrap().clone(),
         version: window.package_info().version.to_string(),
         screen: all.get(n - 1).map(|m| m.region()).unwrap_or_default(),
-        mic: app.voice.is_on(),
+        hearing: app.voice.hearing(),
         cost: app.store.meter().cost(&app.store.get()),
     }
 }
@@ -66,6 +66,7 @@ fn card(c: &Config, e: &Endpoint, m: &Model) -> Value {
 }
 
 fn changed(app: &AppHandle) {
+    crate::new_menu(app);
     crate::tray::repaint(app);
     crate::icon::repaint(app);
     let _ = app.emit("breeze", Event::Settings);
@@ -99,12 +100,13 @@ pub fn dismiss(app: State<App>, id: String) {
     app.session.dismiss(id);
 }
 
-/// The microphone button. It is remembered, so the next time the bar opens
-/// it listens straight away.
+/// Listen, or don't until told otherwise.
 #[tauri::command]
-pub fn mic(app: State<App>, on: bool) -> Res<()> {
-    app.voice.set(on);
-    app.store.update(|c| c.voice.on_open = on).map(|_| ())
+pub fn mic(handle: AppHandle, app: State<App>, on: bool) -> Res<()> {
+    app.store.update(|c| c.voice.listen = on)?;
+    windows_::hear(&handle);
+    changed(&handle);
+    Ok(())
 }
 
 #[tauri::command]
@@ -136,8 +138,8 @@ pub fn save_settings(handle: AppHandle, app: State<App>, patch: Map<String, Valu
     }
     if ears && app.voice.is_on() {
         app.voice.set(false);
-        app.voice.set(true);
     }
+    windows_::hear(&handle);
     changed(&handle);
     Ok(())
 }
@@ -418,7 +420,7 @@ pub fn live_lost(app: State<App>, why: String, fix: String) {
 #[tauri::command]
 pub fn use_voice(handle: AppHandle, app: State<App>, endpoint: Option<String>, model: String) -> Res<()> {
     let mut v = app.store.get().voice;
-    v.ears = if endpoint.is_some() { breeze_core::config::Ears::Live } else { breeze_core::config::Ears::Windows };
+    v.ears = if endpoint.is_some() { breeze_core::config::Ears::Live } else { breeze_core::config::Ears::Local };
     if endpoint.is_some() {
         if v.live_model != model {
             // A voice of the one is not a voice of the other.

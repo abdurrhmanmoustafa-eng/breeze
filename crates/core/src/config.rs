@@ -136,8 +136,10 @@ pub enum Dock {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum Ears {
-    /// Windows' own speech recognition. No key needed.
+    /// A speech model on this PC. English.
     #[default]
+    Local,
+    /// Windows' own speech recognition. No key needed.
     Windows,
     /// An endpoint's `/audio/transcriptions`.
     Endpoint,
@@ -148,8 +150,11 @@ pub enum Ears {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Voice {
-    /// The microphone was on when the bar was last closed: open it with the bar.
-    pub on_open: bool,
+    /// Hear the user. With `Ears::Local` that is always, since the sound stays
+    /// on this PC. With the others, while the bar is open.
+    pub listen: bool,
+    /// Only take what is said with its name.
+    pub name_only: bool,
     pub ears: Ears,
     pub endpoint: Option<String>,
     pub model: String,
@@ -166,8 +171,9 @@ pub struct Voice {
 impl Default for Voice {
     fn default() -> Voice {
         Voice {
-            on_open: false,
-            ears: Ears::Windows,
+            listen: true,
+            name_only: false,
+            ears: Ears::Local,
             endpoint: None,
             model: "gpt-4o-mini-transcribe".into(),
             language: String::new(),
@@ -205,8 +211,6 @@ pub struct Config {
     /// Stop when this many dollars are spent; 0 is no limit.
     pub limit: f64,
     pub limit_per: Per,
-    /// Show today's cost in the bar.
-    pub show_cost: bool,
     /// Fetch new versions of Breeze and put them in place by itself.
     pub auto_update: bool,
     /// Apps Breeze must not see or use, by program name (`outlook`).
@@ -253,7 +257,6 @@ impl Default for Config {
             max_turns: 60,
             limit: 0.0,
             limit_per: Per::Day,
-            show_cost: true,
             auto_update: true,
             private: vec![],
         }
@@ -324,6 +327,22 @@ fn read(text: &str) -> serde_json::Result<Config> {
     if let Some(all) = v.get_mut("endpoints").and_then(|e| e.as_array_mut()) {
         all.retain(|e| e.get("api").is_none_or(|a| serde_json::from_value::<Api>(a.clone()).is_ok()));
     }
+    if let Some(voice) = v.get_mut("voice").and_then(|e| e.as_object_mut()) {
+        let ears = voice.get("ears").and_then(|e| e.as_str()).unwrap_or("windows").to_string();
+        // Before 0.5 there was a microphone button, and Windows did the
+        // hearing by default. In English the model on this PC does it now.
+        if !voice.contains_key("listen") {
+            let on = voice.get("on_open").and_then(|b| b.as_bool()).unwrap_or(false);
+            voice.insert("listen".into(), on.into());
+            let tongue = voice.get("language").and_then(|l| l.as_str()).unwrap_or("").to_lowercase();
+            if ears == "windows" && (tongue.is_empty() || tongue.starts_with("en")) {
+                voice.remove("ears");
+            }
+        }
+        if serde_json::from_value::<Ears>(ears.into()).is_err() {
+            voice.remove("ears");
+        }
+    }
     let mut c: Config = serde_json::from_value(v)?;
     if c.pick.as_ref().is_some_and(|p| c.endpoint(&p.endpoint).is_none()) {
         c.pick = None;
@@ -365,6 +384,22 @@ mod tests {
         assert_eq!(c.pick, None);
         assert_eq!(read("{}").unwrap().endpoints.len(), 0);
         assert!(read("not json").is_err());
+    }
+
+    #[test]
+    fn hearing_moves_to_this_pc() {
+        let v = |t: &str| read(&format!(r#"{{"voice":{t}}}"#)).unwrap().voice;
+        let old = v(r#"{"on_open":true,"ears":"windows","language":""}"#);
+        assert!(old.listen && old.ears == Ears::Local, "{old:?}");
+        // The microphone was off, and stays off.
+        assert!(!v(r#"{"on_open":false,"ears":"windows"}"#).listen);
+        // Another language, or a choice of one's own.
+        assert_eq!(v(r#"{"on_open":true,"ears":"windows","language":"de-DE"}"#).ears, Ears::Windows);
+        assert_eq!(v(r#"{"on_open":true,"ears":"endpoint"}"#).ears, Ears::Endpoint);
+        // From then on Windows is a choice too.
+        assert_eq!(v(r#"{"listen":true,"ears":"windows"}"#).ears, Ears::Windows);
+        assert_eq!(v(r#"{"listen":true,"ears":"telepathy"}"#).ears, Ears::Local);
+        assert!(read("{}").unwrap().voice.listen);
     }
 
     #[test]

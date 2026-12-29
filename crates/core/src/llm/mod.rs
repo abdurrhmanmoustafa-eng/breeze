@@ -24,6 +24,8 @@ pub struct Ask {
     pub images: Vec<Vec<u8>>,
     pub thinking: Thinking,
     pub max_tokens: u32,
+    /// A small question beside the work, with rules of its own.
+    pub aside: bool,
 }
 
 impl Ask {

@@ -55,6 +55,9 @@ struct Live {
     confirming: Option<u64>,
     reply: Option<bool>,
     dismissed: Vec<String>,
+    /// What it is at, since when, and the task's name.
+    phase: Option<(Phase, Instant)>,
+    title: String,
 }
 
 struct Inner {
@@ -140,12 +143,30 @@ impl Session {
         if let Some((e, m)) = c.picked()
             && e.api == crate::config::Api::ClaudeCode
         {
-            llm::claude_code::warm(&m.id, e.use_key, c.thinking, &prompt::system(&c, catalog::space(m)));
+            llm::claude_code::warm(&m.id, e.use_key, c.thinking, &prompt::system(&c, catalog::space(m)), false);
         }
     }
 
     pub fn busy(&self) -> Arc<AtomicBool> {
         self.inner.busy.clone()
+    }
+
+    /// What is going on, for telling whether someone talks to Breeze.
+    pub fn scene(&self) -> crate::whom::Scene {
+        let l = self.inner.live();
+        let at = |p: Phase| l.phase.filter(|(now, _)| *now == p).map(|(_, t)| t.elapsed());
+        crate::whom::Scene {
+            busy: self.inner.busy.load(Ordering::SeqCst),
+            confirming: at(Phase::Confirming),
+            asking: at(Phase::Asking),
+            since: at(Phase::Idle),
+            ..Default::default()
+        }
+    }
+
+    /// The name of the task it is at, if it has one.
+    pub fn doing(&self) -> String {
+        self.inner.live().title.clone()
     }
 
     /// Something the user typed or said.
@@ -305,15 +326,21 @@ impl Drop for Abort {
 const TAIL: Duration = Duration::from_secs(6);
 
 /// Counts one answer, also one that was cut off.
-struct Bill {
+pub(crate) struct Bill {
     store: Arc<Store>,
     emit: Emit,
     pick: Pick,
     /// What went out, in tokens, as far as Breeze can tell.
-    sent: u64,
+    pub sent: u64,
     /// Characters that came back.
-    got: Arc<AtomicUsize>,
-    used: Option<llm::Usage>,
+    pub got: Arc<AtomicUsize>,
+    pub used: Option<llm::Usage>,
+}
+
+impl Bill {
+    pub fn new(store: Arc<Store>, emit: Emit, pick: Pick, sent: u64) -> Bill {
+        Bill { store, emit, pick, sent, got: Arc::default(), used: None }
+    }
 }
 
 impl Drop for Bill {
@@ -361,6 +388,13 @@ impl Runner {
     }
 
     fn phase(&self, phase: Phase) {
+        {
+            let mut l = self.x.live();
+            if l.phase.is_none_or(|(p, _)| p != phase) {
+                l.phase = Some((phase, Instant::now()));
+            }
+            l.title = self.title.clone();
+        }
         self.emit(Event::Phase { phase, label: self.title.clone() });
     }
 
@@ -671,7 +705,7 @@ impl Runner {
         let stream = Abort(Some(tokio::spawn(async move {
             let mut learned = Learned::of(&model);
             let text = tx.clone();
-            let mut bill = Bill { store: store.clone(), emit, pick: pick.clone(), sent: ask.weight(), got: Arc::default(), used: None };
+            let mut bill = Bill::new(store.clone(), emit, pick.clone(), ask.weight());
             let got = bill.got.clone();
             let mut on_text = |t: &str| {
                 got.fetch_add(t.chars().count(), Ordering::Relaxed);
@@ -802,7 +836,7 @@ impl Runner {
         });
         let mut images: Vec<Vec<u8>> = zoom.into_iter().map(|z| z.1.jpeg).collect();
         images.push(look.shot.jpeg.clone());
-        Ask { system: prompt::system(c, space), text, images, thinking: c.thinking, max_tokens: 8192 }
+        Ask { system: prompt::system(c, space), text, images, thinking: c.thinking, max_tokens: 8192, aside: false }
     }
 
     fn say(&mut self, text: &str) {

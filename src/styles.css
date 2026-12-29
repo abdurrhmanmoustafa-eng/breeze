@@ -182,16 +182,9 @@ small {
   border-radius: 9px;
   color: var(--quiet);
 }
-.icon:hover,
-.chip:hover {
+.icon:hover {
   background: var(--sink);
   color: var(--ink);
-}
-.icon svg {
-  transition: transform 0.18s;
-}
-.icon .up {
-  transform: rotate(180deg);
 }
 .solid,
 .plain,
@@ -308,165 +301,162 @@ button:disabled {
 .frame[data-dock="right"] {
   align-items: flex-end;
 }
-/* It hangs from the top edge of the screen like a strip of cloth. */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 46px;
-  padding: 0 8px 0 49px;
-  border: 1px solid var(--edge);
-  border-top: 0;
-  border-radius: 0 0 17px 17px;
-  background: var(--paper);
-  box-shadow: var(--shade);
-  animation: drop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-.bar.wide {
-  width: 620px;
-}
-.bar.small {
-  height: 36px;
-  max-width: 460px;
-  margin-top: 53px;
-  padding: 0 5px 0 8px;
-  border-top: 1px solid var(--edge);
-  border-radius: 18px;
-  animation: none;
-  transition: margin-top 0.26s ease-out;
-}
-.bar.alert {
-  border-color: var(--coral);
-}
-@keyframes drop {
-  from {
-    transform: translateY(-46px);
-  }
-}
+/* The face floats at the top of the screen; its chin rests on a tiny bar. */
 .top {
   position: relative;
   width: max-content;
+  min-width: 76px;
+  padding-top: 62px;
+  animation: drop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: padding-top 0.26s ease-out;
 }
-/* In the bar it is small; at work it floats above its capsule. */
+@keyframes drop {
+  from {
+    transform: translateY(-90px);
+  }
+}
 .mark {
   position: absolute;
   z-index: 1;
-  top: 2px;
-  left: 4px;
-  width: 64px;
-  height: 64px;
+  top: 1px;
+  left: calc(50% - 38px);
+  width: 76px;
+  height: 70px;
   padding: 0;
-  transform-origin: 0 0;
-  scale: 0.64;
+  border-radius: 30px;
   touch-action: none;
-  transition:
-    left 0.36s cubic-bezier(0.3, 1.25, 0.5, 1),
-    scale 0.36s cubic-bezier(0.3, 1.25, 0.5, 1);
-}
-.aloft .mark {
-  left: calc(50% - 32px);
-  scale: 1;
   filter: drop-shadow(0 2px 3px #0f2e2a4d);
 }
-.aloft .skin {
+.mark .skin {
   stroke: var(--paper);
   stroke-width: 2;
 }
 /* Out with the cursor: its place closes up until it is back. */
 .away .mark {
   visibility: hidden;
-  transition: none;
 }
-.aloft.away .bar.small {
-  margin-top: 8px;
+.top.away {
+  padding-top: 8px;
 }
-.away .bar.wide {
-  padding-left: 14px;
-}
-.field {
-  flex: 1;
-  min-width: 0;
+.pill {
   display: flex;
   align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 4px 0 13px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shade);
+}
+.pill:focus-within {
+  border-color: var(--glass);
+}
+.pill.alert {
+  border-color: var(--coral);
+}
+/* As wide as its words: the hint, or what you type, holds the room open. */
+.field {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: 100%;
+  min-width: 62px;
+  max-width: 340px;
+  overflow: hidden;
+  font-size: 13.5px;
+  cursor: text;
+}
+.pill[data-typing="true"] .field {
+  min-width: 176px;
 }
 .field input {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
   border: 0;
   outline: 0;
   background: none;
-  font-size: 15px;
+  font-size: 13.5px;
   user-select: text;
 }
-.field input::placeholder {
-  color: var(--quiet);
-  opacity: 1;
+.room {
+  visibility: hidden;
+  padding-right: 6px;
+  white-space: pre;
 }
-.field.setup {
-  height: 32px;
-  margin-right: 4px;
-  justify-content: center;
-  border-radius: 9px;
-  background: var(--tint);
-  font-weight: 600;
-}
-.icon.go {
-  background: var(--sea);
-  color: var(--sea-ink);
-}
-.icon.mic.on {
-  background: var(--tint);
-  color: var(--sea);
-}
-.status {
-  min-width: 90px;
-  max-width: 270px;
-  height: 100%;
-  padding: 0 6px;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 600;
-  /* The newest words matter most: cut speech at its start. */
-  direction: ltr;
-}
-.stop {
-  flex: none;
+.says {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 28px;
-  margin-left: 2px;
-  padding: 0 11px;
-  border-radius: 9px;
-  background: var(--coral-tint);
-  color: var(--coral);
+  padding-left: 3px;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--quiet);
+  pointer-events: none;
+}
+/* The newest words matter most: long speech loses its beginning. */
+.says bdi {
+  margin-right: auto;
+}
+.says[data-whose="mine"],
+.says[data-whose="name"] {
+  color: var(--ink);
   font-weight: 600;
 }
-.stop:hover {
-  background: var(--coral);
+.says[data-whose="maybe"] {
+  font-style: italic;
+}
+/* A light passes over the task's name while it is at work. */
+.says[data-whose="work"] {
+  justify-content: flex-start;
+  font-weight: 600;
+}
+.says[data-whose="work"] bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+[data-phase="thinking"] .says[data-whose="work"] bdi,
+[data-phase="working"] .says[data-whose="work"] bdi {
+  background: linear-gradient(100deg, var(--ink) 40%, var(--glass) 50%, var(--ink) 60%) 100% 0 / 300% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 2.4s linear infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+.setup {
+  height: 100%;
+  padding: 0 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--quiet);
+}
+.dot:hover {
+  background: var(--sink);
+  color: var(--ink);
+}
+.dot.stop {
+  background: var(--ink);
   color: var(--paper);
 }
-.chip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 170px;
-  height: 30px;
-  padding: 0 8px 0 10px;
-  border-radius: 9px;
-  color: var(--quiet);
+.dot.stop:hover {
+  background: var(--coral);
 }
-.chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.card,
-.picker {
+.card {
   width: 400px;
   padding: 14px 16px;
   border: 1px solid var(--edge);
@@ -504,119 +494,6 @@ button:disabled {
   overflow: auto;
   user-select: text;
 }
-.steps li {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 3px 0;
-}
-.steps code {
-  font: 12px/1.5 "Cascadia Mono", Consolas, monospace;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.steps small {
-  flex: none;
-  max-width: 45%;
-}
-.steps .bad code {
-  color: var(--coral);
-}
-.picker {
-  padding: 10px;
-}
-.models {
-  max-height: 340px;
-  overflow: auto;
-  margin: 4px 0;
-}
-.models h3 {
-  padding: 8px 10px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--quiet);
-}
-.model {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 34px;
-  padding: 4px 10px;
-  border-radius: 9px;
-  text-align: left;
-}
-.model:hover:not(:disabled) {
-  background: var(--sink);
-}
-.model[aria-selected="true"] {
-  background: var(--tint);
-  font-weight: 600;
-}
-.model .name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.model svg {
-  flex: none;
-  color: var(--sea);
-}
-.model small,
-.model .tick {
-  margin-left: auto;
-}
-.model small + .tick {
-  margin-left: 0;
-}
-.badge {
-  display: grid;
-}
-.voices {
-  margin-bottom: 4px;
-  padding: 4px 0;
-  border-top: 1px solid var(--edge);
-}
-.voices h3 {
-  padding: 6px 10px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--quiet);
-}
-.voices [aria-checked="true"] {
-  background: var(--tint);
-  font-weight: 600;
-}
-.cost {
-  flex: none;
-  height: 28px;
-  padding: 0 8px;
-  border-radius: 9px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--quiet);
-}
-.cost:hover {
-  background: var(--sink);
-  color: var(--ink);
-}
-.cost.over {
-  background: var(--coral-tint);
-  color: var(--coral);
-}
-.none {
-  padding: 8px 10px;
-  color: var(--quiet);
-}
-.picker footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 6px 0 0;
-  border-top: 1px solid var(--edge);
-}
-
 /* --------------------------------------------------------------- overlay */
 .overlay {
   position: fixed;
@@ -758,7 +635,15 @@ button:disabled {
   top: -30px;
   will-change: transform;
   filter: drop-shadow(0 2px 4px #0006);
-  animation: come 0.22s ease-out;
+}
+/* In its place at the top it is bigger: it shrinks on its way out and grows
+   on its way back. */
+.pal .face {
+  animation: come 0.35s ease-out;
+  transition: scale 0.35s ease-out;
+}
+.pal[data-home="true"] .face {
+  scale: 1.31;
 }
 .pal .skin {
   stroke: var(--case);
@@ -769,8 +654,7 @@ button:disabled {
 }
 @keyframes come {
   from {
-    opacity: 0;
-    scale: 0.7;
+    scale: 1.31;
   }
 }
 /* What it does when there is nothing to point at. */
@@ -1064,6 +948,36 @@ html[data-window="settings"] {
   display: grid;
   gap: 2px;
   max-width: 46ch;
+}
+/* What it hears, for the one who wonders. */
+.listener {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  margin: 14px 0 2px;
+  padding: 12px 14px;
+  border-radius: 11px;
+  background: var(--sink);
+}
+.listener span {
+  max-width: 100%;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+.listener small {
+  margin-top: 4px;
+  padding: 1px 9px;
+  border-radius: 9px;
+  background: var(--raise);
+}
+.listener small[data-whose="mine"],
+.listener small[data-whose="name"] {
+  background: var(--sea);
+  color: var(--sea-ink);
+}
+.listener .plain {
+  margin-top: 8px;
+  background: var(--raise);
 }
 .setting.tall {
   display: grid;

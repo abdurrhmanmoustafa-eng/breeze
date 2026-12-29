@@ -96,6 +96,7 @@ pub async fn run(line: &Line, model: &Model, jpeg: Vec<u8>, learned: &mut Learne
         images: vec![jpeg],
         thinking: Thinking::Quick,
         max_tokens: 4096,
+        aside: false,
     };
     let mut text = String::new();
     let first = line.stream(&model.id, &ask, learned, &mut |t| text.push_str(t)).await;

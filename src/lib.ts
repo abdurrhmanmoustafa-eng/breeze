@@ -32,8 +32,10 @@ export type Endpoint = {
   use_key: boolean;
 };
 export type Voice = {
-  on_open: boolean;
-  ears: "windows" | "endpoint" | "live";
+  listen: boolean;
+  /** Only what is said with its name. */
+  name_only: boolean;
+  ears: "local" | "windows" | "endpoint" | "live";
   endpoint: string | null;
   model: string;
   language: string;
@@ -60,7 +62,6 @@ export type Config = {
   max_turns: number;
   limit: number;
   limit_per: "day" | "month";
-  show_cost: boolean;
   auto_update: boolean;
   color: string;
   private: string[];
@@ -79,9 +80,11 @@ export type Boot = {
   problem: string | null;
   version: string;
   screen: [number, number, number, number];
-  mic: boolean;
+  hearing: Hearing;
   cost: Cost;
 };
+/** `fetching`: the speech model is on its way, `part` of 1 is here. */
+export type Hearing = { state: "off" | "fetching" | "loading" | "ready" | "silent" | "nomic" | "problem"; part: number; note: string };
 /** Where a new version of Breeze is. */
 export type Update =
   | { state: "unknown" | "looking" | "current" }
@@ -124,9 +127,8 @@ export type Ev =
   | { kind: "question"; text: string }
   | { kind: "activity"; line: string; ok: boolean; note: string }
   | { kind: "error"; message: string; fix: "" | "settings" | "mic" | "speech" | "voice" | "costs" }
-  | { kind: "heard"; text: string; done: boolean }
-  | { kind: "mic"; on: boolean }
-  | { kind: "level"; level: number }
+  | { kind: "heard"; text: string; done: boolean; whose: "mine" | "name" | "maybe" | "other" }
+  | ({ kind: "ears" } & Hearing)
   | { kind: "ended"; how: string }
   | { kind: "cost"; cost: Cost }
   | { kind: "settings" };
@@ -203,6 +205,26 @@ export const COLORS: Record<string, string> = {
   black: "#101514",
 };
 export const color = (c?: string | null) => (c ? (COLORS[c] ?? c) : undefined);
+
+/** How its hearing is, in a few words. */
+export const hears = (h?: Hearing) => {
+  switch (h?.state) {
+    case "ready":
+      return "Listening";
+    case "fetching":
+      return `Getting ready to listen, ${Math.round(h.part * 100)}%`;
+    case "loading":
+      return "Getting ready to listen";
+    case "silent":
+      return "No sound from the microphone";
+    case "nomic":
+      return "No microphone";
+    case "problem":
+      return "Can't listen";
+    default:
+      return "Not listening";
+  }
+};
 
 /** Small sums keep their cents, tiny ones say so. */
 export const money = (n: number) => (n === 0 ? "$0" : n < 0.01 ? "under 1¢" : `$${n.toFixed(2)}`);

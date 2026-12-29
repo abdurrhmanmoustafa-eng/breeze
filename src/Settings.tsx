@@ -2,7 +2,7 @@ import { ArrowLeft, AudioLines, Brain, Check, Coins, EyeOff, Gauge, Info, KeyRou
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { Arrow } from "./Arrow";
 import { Face, senses } from "./Face";
-import { type Api, type Boot, type Config, type Cost, type Endpoint, invoke, money, type Price, type Report, type Speed, type Update, type Used, useApp, useBoot, useEvents, useUpdate } from "./lib";
+import { type Api, type Boot, type Config, type Cost, type Endpoint, hears, invoke, money, type Price, type Report, type Speed, type Update, type Used, useApp, useBoot, useEvents, useUpdate } from "./lib";
 
 const TABS = [
   ["models", "Models", KeyRound],
@@ -95,9 +95,9 @@ export function Settings() {
 
 type Page = { boot: Boot; save: (patch: Partial<Config>) => Promise<void> };
 
-function Row({ name, help, children }: { name: string; help?: string; children: ReactNode }) {
+function Row({ name, help, tall, children }: { name: string; help?: string; tall?: boolean; children: ReactNode }) {
   return (
-    <div className="setting">
+    <div className={tall ? "setting tall" : "setting"}>
       <div>
         <b>{name}</b>
         {help && <small>{help}</small>}
@@ -141,7 +141,7 @@ function Models({ boot }: { boot: Boot }) {
           <Plus size={16} /> Add endpoint
         </button>
       </div>
-      <p className="lead">The checked model does the work. You can also switch from the bar at any time.</p>
+      <p className="lead">The checked model does the work. You can switch at any time.</p>
       {endpoints.map((e) => (
         <EndpointCard key={e.id} boot={boot} e={e} edit={() => setEdit(e)} />
       ))}
@@ -552,9 +552,10 @@ function Time({ name, help, value, aim }: { name: string; help: string; value: n
 // -------------------------------------------------------------------- voice
 
 const EARS = {
-  windows: "Free, and shows words as you say them. Microsoft's online service does the work.",
-  endpoint: "Sends each sentence to your endpoint once you pause.",
-  live: "A voice model talks with you, and you can interrupt it. The model you picked still does the work.",
+  local: "Free and offline, in English. The sound never leaves this PC.",
+  windows: "Microsoft's online service does the work, while the bar is open.",
+  endpoint: "Sends each sentence to your endpoint, while the bar is open.",
+  live: "A voice model talks with you while the bar is open, and you can interrupt it. The model you picked still does the work.",
 };
 const VOICES = {
   gpt: ["marin", "gleam", "meridian", "halo", "vesper", "quartz", "ripple", "willow", "stone", "cinder", "delta"],
@@ -572,19 +573,48 @@ function VoicePage({ boot, save }: Page) {
   return (
     <>
       <h1>Voice</h1>
-      <p className="lead">Press the microphone in the bar to talk. Breeze starts on it while you are still speaking, and “stop” always stops it.</p>
-      <Row name="Who listens" help={EARS[v.ears]}>
+      <p className="lead">Just talk. Breeze reacts to what is meant for it and forgets the rest. Say its name first when you want to be sure. “Stop” always stops it.</p>
+      <Row name="Listen" help="You can also click Breeze's face to pause and go on.">
+        <Switch name="Listen" on={v.listen} set={(on) => void invoke("mic", { on })} />
+      </Row>
+      {v.ears !== "live" && (
+        <>
+          <Heard boot={boot} />
+          <Row
+            tall
+            name="React"
+            help={
+              v.name_only
+                ? "Only sentences with “Breeze” in them count, and answers to its questions."
+                : "Its name always works. Without it, a sentence that sounds like a request goes as text to a small model on your endpoint, or to the one you picked, to ask if you meant Breeze. Other talk is dropped on this PC."
+            }
+          >
+            <Choice
+              name="React"
+              value={v.name_only ? "name" : "meant"}
+              set={(x) => set({ name_only: x === "name" })}
+              options={[
+                ["meant", "When I mean it"],
+                ["name", "Only to its name"],
+              ]}
+            />
+          </Row>
+        </>
+      )}
+      <Row tall name="Who hears you" help={EARS[v.ears]}>
         <Choice
-          name="Who listens"
+          name="Who hears you"
           value={v.ears}
           set={(ears) => set(ears === "live" && !v.live_model && found[0] ? { ears, live_endpoint: found[0].e.id, live_model: found[0].m.id } : { ears })}
           options={[
+            ["local", "This PC"],
             ["windows", "Windows"],
             ["endpoint", "My endpoint"],
             ["live", "Live voice"],
           ]}
         />
       </Row>
+      {v.ears === "local" && <p className="hint">The speech model is NVIDIA's Parakeet, 99 MB. Breeze fetches it once from the sherpa-onnx project on GitHub.</p>}
       {v.ears === "windows" && (
         <Row name="Online speech recognition" help="Windows needs this switched on before any app can use its dictation.">
           <button className="plain" onClick={() => void invoke("windows_settings", { page: "speech" })}>
@@ -649,11 +679,11 @@ function VoicePage({ boot, save }: Page) {
           <p className="hint">
             {gemini
               ? "Gemini Live charges by the minute of sound: about half a cent for listening and two cents for talking. Silence is not sent."
-              : "GPT-Live costs about 5 cents a minute while you talk and 2 cents while it rests, on top of the model that does the work. Close the microphone to stop paying."}
+              : "GPT-Live costs about 5 cents a minute while you talk and 2 cents while it rests, on top of the model that does the work. Pause listening or close the bar to stop paying."}
           </p>
         </>
       )}
-      {v.ears !== "live" && (
+      {(v.ears === "windows" || v.ears === "endpoint") && (
         <Row name="Language">
           <select aria-label="Language" value={v.language} onChange={(e) => set({ language: e.target.value })}>
             <option value="">Same as Windows</option>
@@ -665,15 +695,38 @@ function VoicePage({ boot, save }: Page) {
           </select>
         </Row>
       )}
-      <Row name="Listen as soon as it opens" help="Turns the microphone on with the shortcut, so you can just start talking.">
-        <Switch name="Listen as soon as it opens" on={v.on_open} set={(on_open) => set({ on_open })} />
-      </Row>
       {v.ears !== "live" && (
         <Row name="Read replies aloud" help="Uses a voice from Windows. Replies always appear as text.">
           <Switch name="Read replies aloud" on={v.speak} set={(speak) => set({ speak })} />
         </Row>
       )}
     </>
+  );
+}
+
+const WHOSE = { mine: "For Breeze", name: "Its name", maybe: "Asking your model", other: "Not for Breeze" };
+
+/** What it heard last and whom it took it for, while this page is open. */
+function Heard({ boot }: { boot: Boot }) {
+  const [h, setH] = useState(boot.hearing);
+  const [last, setLast] = useState<{ text: string; whose: keyof typeof WHOSE } | null>(null);
+  useEffect(() => setH(boot.hearing), [boot.hearing]);
+  useEvents((e) => {
+    if (e.kind === "ears") setH(e);
+    if (e.kind === "heard" && (e.text || e.whose === "name")) setLast({ text: e.text || "Breeze", whose: e.whose });
+  });
+  const good = h.state === "ready";
+  return (
+    <div className="listener" data-state={h.state} role="status">
+      <b>{hears(h)}</b>
+      <span>{good ? (last ? `“${last.text}”` : "Say something to try it. It shows up here and is not kept.") : h.note}</span>
+      {good && last && <small data-whose={last.whose}>{WHOSE[last.whose]}</small>}
+      {(h.state === "silent" || h.state === "nomic") && (
+        <button className="plain" onClick={() => void invoke("windows_settings", { page: "mic" })}>
+          Open Windows settings
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -919,9 +972,6 @@ function Costs({ boot, save }: Page) {
           </small>
         </div>
       )}
-      <Row name="Show today's cost in the bar">
-        <Switch name="Show today's cost in the bar" on={c.show_cost} set={(show_cost) => void save({ show_cost })} />
-      </Row>
       <h2>This month by model</h2>
       {models.length === 0 ? (
         <p className="empty">Nothing used yet.</p>

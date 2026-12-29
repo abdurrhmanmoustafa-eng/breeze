@@ -52,9 +52,12 @@ pub enum Event {
     Activity { line: String, ok: bool, note: String },
     /// `fix`: `settings`, `mic`, `speech` or empty: which help button to show.
     Error { message: String, fix: &'static str },
-    /// Speech so far; `done` when the phrase is finished.
-    Heard { text: String, done: bool },
-    Mic { on: bool },
+    /// Speech so far; `done` when the phrase is finished. `whose`: `mine`,
+    /// `name` when only its name was said, `maybe` while the model is asked,
+    /// or `other`: not for Breeze.
+    Heard { text: String, done: bool, whose: &'static str },
+    /// How its hearing is.
+    Ears(Hearing),
     Level { level: f32 },
     /// How a request ended: `done`, `stopped by the user`, `failed`, ...
     Ended { how: &'static str },
@@ -77,12 +80,27 @@ pub enum Event {
     Settings,
 }
 
+/// `off`, `fetching` (the speech model, `part` of 1), `loading`, `ready`,
+/// `silent` (the microphone gives nothing at all), `nomic` or `problem`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Hearing {
+    pub state: &'static str,
+    pub part: f64,
+    pub note: String,
+}
+
+impl Default for Hearing {
+    fn default() -> Hearing {
+        Hearing { state: "off", part: 0.0, note: String::new() }
+    }
+}
+
 impl Event {
     /// Only the bar needs it; the other windows are spared.
     pub fn only_bar(&self) -> bool {
         matches!(
             self,
-            Event::LiveLink { .. } | Event::LiveSend { .. } | Event::LiveSound { .. } | Event::LiveHush | Event::LiveState { .. } | Event::Aloud { .. }
+            Event::LiveLink { .. } | Event::LiveSend { .. } | Event::LiveSound { .. } | Event::LiveHush | Event::LiveState { .. } | Event::Aloud { .. } | Event::Level { .. }
         )
     }
 }

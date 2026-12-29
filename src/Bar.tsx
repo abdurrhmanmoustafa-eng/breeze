@@ -1,48 +1,47 @@
-import { ArrowUp, ChevronDown, Copy, Mic, MicOff, Play, Settings2, Square, X } from "lucide-react";
+import { Copy, Settings2, Square } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Face, type Mood, senses } from "./Face";
-import { type Cost, type Ev, invoke, money, type Phase, useApp, useBoot, useEvents } from "./lib";
+import { type Ev, hears, invoke, type Phase, useApp, useBoot, useEvents } from "./lib";
 import { type LiveEv, liveVoice, warmUp } from "./live";
-import { Picker } from "./Picker";
 
 const LONG = 220;
 const STATUS: Record<Phase, string> = {
-  idle: "Ready",
+  idle: "",
   thinking: "Looking",
   working: "Working",
-  paused: "Paused while you use the mouse",
+  paused: "Paused for you",
   confirming: "Waiting for your OK",
   asking: "Your turn",
 };
 const MOOD: Record<Phase, Mood> = { idle: "calm", thinking: "think", working: "work", paused: "hold", confirming: "wait", asking: "ask" };
 /** The face travels with the cursor then; see Companion. */
 const ROAMS: Phase[] = ["thinking", "working", "paused"];
-/** Nothing said or typed for this long, and it naps. */
-const NAP = 45_000;
+/** Called by voice while it was away, it leaves again after this long. */
+const VISIT = 7000;
+const TOLD = "told-that-it-listens";
 
-type Step = { line: string; ok: boolean; note: string };
+type Words = { text: string; whose: "mine" | "name" | "maybe" };
 
+/** The face at the top of the screen, and under it a tiny bar: a place to
+ * type that says what is going on, and one button. */
 export function Bar() {
   const [boot] = useBoot();
   const [phase, setPhase] = useState<Phase>("idle");
   const [title, setTitle] = useState("");
   const [typing, setTyping] = useState(true);
   const [text, setText] = useState("");
-  const [mic, setMic] = useState(false);
-  const [heard, setHeard] = useState("");
+  const [hearing, setHearing] = useState(boot?.hearing);
+  const [heard, setHeard] = useState<Words | null>(null);
   const [ask, setAsk] = useState<{ id: number; text: string; why: string } | null>(null);
   const [question, setQuestion] = useState("");
   const [error, setError] = useState<{ message: string; fix: string } | null>(null);
   const [reply, setReply] = useState("");
-  const [steps, setSteps] = useState<Step[]>([]);
-  const [open, setOpen] = useState<"" | "picker" | "steps">("");
   const [copied, setCopied] = useState(false);
   const [live, setLive] = useState<"connecting" | "ready" | "resting">("connecting");
-  const [cost, setCost] = useState<Cost | null>(null);
+  const [told, setTold] = useState(() => !!localStorage.getItem(TOLD));
   const sense = useRef(senses());
   const mark = useRef<HTMLButtonElement>(null);
   const [flash, setFlash] = useState<"glad" | "sorry" | "">("");
-  const [nap, setNap] = useState(false);
   const flashing = useRef(0);
   const failed = useRef(false);
   const [away, setAway] = useState(false);
@@ -50,12 +49,10 @@ export function Bar() {
   const input = useRef<HTMLInputElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const busy = phase !== "idle";
+  const talks = !!boot && boot.config.voice.ears === "live" && hearing?.state === "ready";
 
   useEffect(() => {
-    if (boot) setMic(boot.mic);
-  }, [boot?.mic]);
-  useEffect(() => {
-    if (boot) setCost(boot.cost);
+    if (boot) setHearing(boot.hearing);
     if (boot?.config.voice.ears === "live" && !/gemini/i.test(boot.config.voice.live_model)) warmUp();
   }, [boot]);
 
@@ -63,6 +60,10 @@ export function Bar() {
   voice.current ??= liveVoice((n) => (sense.current.level = n));
   useApp("live", (p) => {
     const e = p as LiveEv;
+    if (e.kind === "level") {
+      sense.current.level = e.level;
+      return;
+    }
     voice.current?.(e);
     if (e.kind === "live_state") setLive(e.state);
     if (e.kind === "aloud") aloud(e.text);
@@ -101,6 +102,14 @@ export function Bar() {
   };
   useApp("landed", () => trip.coming && land());
 
+  // What it hears stays until something takes its place, but not for ever.
+  const forget = useRef(0);
+  const hear = (w: Words | null, ms = 16_000) => {
+    clearTimeout(forget.current);
+    setHeard(w);
+    if (w) forget.current = window.setTimeout(() => setHeard(null), ms);
+  };
+
   const last = useRef<Phase>("idle");
   useEvents((e: Ev) => {
     switch (e.kind) {
@@ -108,7 +117,6 @@ export function Bar() {
         if (last.current === "idle" && e.phase !== "idle") {
           failed.current = false;
           setFlash("");
-          setSteps([]);
           setReply("");
           setError(null);
         }
@@ -122,15 +130,10 @@ export function Bar() {
         if (e.phase === "idle") trip.out = false;
         setPhase(e.phase);
         setTitle(e.label);
-        if (e.phase === "idle") {
-          setQuestion("");
-          setHeard("");
-        }
         if (e.phase !== "asking") setQuestion("");
         break;
       case "confirm":
         setAsk(e);
-        setOpen("");
         break;
       case "confirm_end":
         setAsk(null);
@@ -142,10 +145,7 @@ export function Bar() {
       case "say":
         setReply(e.text.length > LONG ? e.text : "");
         // A live voice says it itself.
-        if (boot?.config.voice.speak && !(mic && boot.config.voice.ears === "live")) aloud(e.text);
-        break;
-      case "cost":
-        setCost(e.cost);
+        if (boot?.config.voice.speak && !talks) aloud(e.text);
         break;
       case "error":
         failed.current = true;
@@ -156,21 +156,18 @@ export function Bar() {
         trip.out = true;
         if (ROAMS.includes(last.current)) leaveBar();
         break;
-      case "activity":
-        setSteps((s) => [...s.slice(-29), e]);
-        break;
       case "heard":
-        setHeard(e.text);
+        // Talk that is not for Breeze is none of its business.
+        if (e.whose === "other") hear(null);
+        else if (e.whose === "name") hear({ text: "Yes?", whose: "name" }, 10_000);
+        else if (e.text) hear({ text: e.text, whose: e.whose }, e.done && e.whose === "mine" ? 1800 : 16_000);
         break;
-      case "mic":
-        setMic(e.on);
-        if (!e.on) {
+      case "ears":
+        setHearing(e);
+        if (e.state !== "ready") {
           sense.current.level = 0;
-          setHeard("");
+          hear(null);
         }
-        break;
-      case "level":
-        sense.current.level = e.level;
         break;
     }
   });
@@ -185,14 +182,32 @@ export function Bar() {
     speechSynthesis.speak(u);
   };
 
-  const [shown, setShown] = useState(0);
   const [seen, setSeen] = useState(false);
+  const [visit, setVisit] = useState(false);
   useApp("bar-shown", (on) => setSeen(on as boolean));
+  useApp("bar-visit", () => {
+    setVisit(true);
+    setTyping(false);
+  });
   useApp("bar-open", () => {
-    setShown((n) => n + 1);
+    setVisit(false);
     setTyping(true);
     setTimeout(() => input.current?.focus(), 30);
   });
+  useEffect(() => {
+    const blur = () => setTyping(false);
+    addEventListener("blur", blur);
+    return () => removeEventListener("blur", blur);
+  }, []);
+  const quiet = !busy && !ask && !question && !error && !reply && !heard && !typing && !text;
+  useEffect(() => {
+    if (!visit || !quiet) return;
+    const t = setTimeout(() => {
+      setVisit(false);
+      void invoke("bar_close");
+    }, VISIT);
+    return () => clearTimeout(t);
+  }, [visit, quiet]);
 
   // The window is only as big as what it shows: grow at once, shrink after
   // the content has moved.
@@ -224,139 +239,105 @@ export function Bar() {
     if (!t) return;
     setText("");
     setTyping(false);
-    setOpen("");
+    input.current?.blur();
     void invoke("say", { text: t });
   };
-  const leave = () => {
-    if (open) setOpen("");
-    else if (busy) setTyping(false);
-    else void invoke("bar_close");
-  };
-  // It follows what you type, and naps when you leave it alone.
+  // It follows what you type.
   useEffect(() => {
-    setNap(false);
-    if (busy) return;
-    if (text) sense.current.look = [0.55 + Math.min(0.45, text.length / 90), 0.1];
+    if (busy || !text) return;
+    sense.current.look = [Math.min(0.6, text.length / 60 - 0.3), 0.5];
     const rest = setTimeout(() => (sense.current.look = null), 1600);
-    const sleep = setTimeout(() => setNap(true), NAP);
-    return () => {
-      clearTimeout(rest);
-      clearTimeout(sleep);
-    };
-  }, [text, busy, mic, open, shown]);
-  const toggleMic = () => void invoke("mic", { on: !mic });
+    return () => clearTimeout(rest);
+  }, [text, busy]);
 
   if (!boot) return null;
   const { config, cards } = boot;
-  const picked = config.pick && cards[`${config.pick.endpoint}/${config.pick.model}`];
-  const mood: Mood = busy ? MOOD[phase] : flash || (mic ? "listen" : nap ? "sleep" : "calm");
-  const field = typing || phase === "asking";
-  const talks = mic && config.voice.ears === "live";
-  const listening = !talks || live === "ready" ? "Listening" : live === "connecting" ? "Connecting" : "Resting. Just speak.";
-  const spent = config.show_cost && cost && (cost.today > 0 || cost.over) ? cost : null;
-  const status = !busy && mic ? heard || listening : (phase === "working" || phase === "thinking") && title ? title : STATUS[phase];
+  const picked = !!config.pick && !!cards[`${config.pick.endpoint}/${config.pick.model}`];
+  const on = config.voice.listen;
+  const mood: Mood = busy ? MOOD[phase] : flash || (heard ? (heard.whose === "mine" ? "listen" : "ask") : on ? "calm" : "sleep");
+  const state = talks && live !== "ready" ? (live === "connecting" ? "Connecting" : "Resting. Just speak.") : hears(hearing);
+  const calm = hearing?.state === "ready" || hearing?.state === "off" || !hearing;
+  const line =
+    heard?.text ??
+    (typing && phase === "asking"
+      ? "Answer here"
+      : typing && busy
+        ? "Change course"
+        : busy
+          ? ((phase === "working" || phase === "thinking") && title) || STATUS[phase]
+          : typing && calm
+            ? hearing?.state === "ready"
+              ? "Type or just talk"
+              : "Type here"
+            : state);
+  const listens = hearing?.state === "ready" && config.voice.ears === "local" && !told && typing && !busy && picked;
 
   return (
     <div className="frame" ref={frame} data-dock={config.dock}>
-      <div className={`top ${field ? "" : "aloft"} ${away ? "away" : ""}`}>
+      <div className={`top ${away ? "away" : ""}`}>
         <button
           ref={mark}
           className="mark"
-          title="Drag to a corner"
+          aria-pressed={on}
+          aria-label="Listen"
+          title={on ? "Listening. Click to pause." : "Not listening. Click to listen."}
           onPointerDown={(e) => {
             sense.current.bump++;
-            setNap(false);
-            drag(e.nativeEvent);
+            poke(e.nativeEvent, () => void invoke("mic", { on: !on }));
           }}
+          onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && void invoke("mic", { on: !on })}
         >
-          <Face mood={mood} senses={sense} size={64} off={!seen || away} />
+          <Face mood={mood} senses={sense} size={76} off={!seen || away} />
         </button>
         <div
-          className={`bar ${field ? "wide" : "small"} ${ask ? "alert" : ""}`}
+          className={`pill ${ask ? "alert" : ""}`}
           data-phase={phase}
+          data-typing={typing}
           onKeyDown={(e) => {
-            if (e.key === "Escape") leave();
+            if (e.key !== "Escape") return;
+            if (busy) {
+              setTyping(false);
+              input.current?.blur();
+            } else void invoke("bar_close");
           }}
         >
-          {field ? (
-            picked || busy ? (
-              <form
-                className="field"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  send();
-                }}
-              >
-                <input
-                  ref={input}
-                  autoFocus
-                  value={text}
-                  maxLength={8000}
-                  aria-label="Tell Breeze what to do"
-                  placeholder={
-                    phase === "asking" ? "Answer here" : busy ? "Add something or change course" : mic ? heard || (listening === "Listening" ? "Listening. You can type too." : listening) : "What should Breeze do?"
-                  }
-                  onChange={(e) => setText(e.target.value)}
-                />
-                {text.trim() && (
-                  <button className="icon go" aria-label="Send">
-                    <ArrowUp size={17} />
-                  </button>
-                )}
-              </form>
-            ) : (
-              <button className="field setup" onClick={() => void invoke("open_settings", { tab: "models" })}>
-                {config.endpoints.length ? "Pick a model to start" : "Add your API key to start"}
-              </button>
-            )
-          ) : (
-            <button className="status" title="Type to Breeze" onClick={() => void invoke("bar_type")}>
-              <bdi>{status}</bdi>
-            </button>
-          )}
-          {spent && !text && (
-            <button
-              className={`cost ${spent.over ? "over" : ""}`}
-              title={`About ${money(spent.today)} today and ${money(spent.month)} this month${spent.unpriced ? ", not counting models without a known price" : ""}`}
-              onClick={() => void invoke("open_settings", { tab: "costs" })}
+          {picked || busy ? (
+            <form
+              className="field"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
+              }}
+              // The window takes the keyboard only when you want to type.
+              onPointerDown={() => {
+                if (phase === "paused") void invoke("resume");
+                else if (!typing || !document.hasFocus()) void invoke("bar_type");
+              }}
             >
-              {money(spent.today)}
+              <input ref={input} autoFocus value={text} maxLength={8000} aria-label="Tell Breeze what to do" onChange={(e) => setText(e.target.value)} />
+              {text ? (
+                <span className="room" aria-hidden="true">
+                  {text}
+                </span>
+              ) : (
+                <span className="says" data-whose={heard?.whose ?? (busy && !typing ? "work" : "")} role="status">
+                  <bdi>{line}</bdi>
+                </span>
+              )}
+            </form>
+          ) : (
+            <button className="setup" onClick={() => void invoke("open_settings", { tab: "models" })}>
+              {config.endpoints.length ? "Pick a model" : "Add your API key"}
             </button>
           )}
-          {phase === "paused" && (
-            <button className="icon" aria-label="Go on now" title="Go on now" onClick={() => void invoke("resume")}>
-              <Play size={15} />
-            </button>
-          )}
-          {busy && steps.length > 0 && (
-            <button className="icon" aria-label="What it did" aria-expanded={open === "steps"} title="What it did" onClick={() => setOpen(open === "steps" ? "" : "steps")}>
-              <ChevronDown size={16} className={open === "steps" ? "up" : ""} />
-            </button>
-          )}
-          <button className={`icon mic ${mic ? "on" : ""}`} aria-pressed={mic} aria-label="Microphone" title={mic ? "Stop listening" : "Talk to Breeze"} onClick={toggleMic}>
-            {mic ? <Mic size={17} /> : <MicOff size={17} />}
-          </button>
           {busy ? (
-            <button className="stop" title="Stop (press Esc twice)" onClick={() => void invoke("stop")}>
-              <Square size={11} fill="currentColor" /> Stop
+            <button className="dot stop" aria-label="Stop" title="Stop (press Esc twice)" onClick={() => void invoke("stop")}>
+              <Square size={9} fill="currentColor" strokeWidth={0} />
             </button>
           ) : (
-            <>
-              {field && (
-                <button className="chip" aria-expanded={open === "picker"} title="Choose the model" onClick={() => setOpen(open === "picker" ? "" : "picker")}>
-                  <span>{picked ? picked.label : "Model"}</span>
-                  <ChevronDown size={14} />
-                </button>
-              )}
-              {field && (
-                <button className="icon" aria-label="Settings" title="Settings" onClick={() => void invoke("open_settings", { tab: "" })}>
-                  <Settings2 size={17} />
-                </button>
-              )}
-              <button className="icon" aria-label="Close" title="Close" onClick={() => void invoke("bar_close")}>
-                <X size={17} />
-              </button>
-            </>
+            <button className="dot" aria-label="Settings" title="Settings" onClick={() => void invoke("open_settings", { tab: "" })}>
+              <Settings2 size={14} />
+            </button>
           )}
         </div>
       </div>
@@ -421,18 +402,23 @@ export function Bar() {
           </div>
         </div>
       )}
-      {open === "steps" && (
-        <ol className="card steps">
-          {steps.slice(-8).map((s, i) => (
-            <li key={i} className={s.ok ? "" : "bad"}>
-              <code>{s.line}</code>
-              {s.note && <small>{s.note}</small>}
-            </li>
-          ))}
-        </ol>
+      {listens && (
+        <div className="card">
+          <p>Breeze now listens all the time, so you can just talk to it. The sound stays on this PC. Click its face to pause.</p>
+          <div className="row">
+            <button
+              className="solid"
+              onClick={() => {
+                localStorage.setItem(TOLD, "1");
+                setTold(true);
+              }}
+            >
+              Got it
+            </button>
+          </div>
+        </div>
       )}
-      {open === "picker" && <Picker boot={boot} close={() => setOpen("")} />}
-      {boot.problem && !busy && field && open === "" && (
+      {boot.problem && !busy && typing && !listens && (
         <div className="card">
           <p>{boot.problem}</p>
           <div className="row">
@@ -446,13 +432,16 @@ export function Bar() {
   );
 }
 
-/** Drag the face sideways and the bar snaps to that side of the screen. */
-function drag(down: PointerEvent) {
+/** A click on the face, or a drag: then the bar snaps to that side of the
+ * screen. */
+function poke(down: PointerEvent, click: () => void) {
   const target = down.currentTarget as HTMLElement | null;
   target?.setPointerCapture(down.pointerId);
   const up = (e: PointerEvent) => {
     removeEventListener("pointerup", up);
-    if (Math.abs(e.screenX - down.screenX) < 60) return;
+    const far = Math.abs(e.screenX - down.screenX);
+    if (far < 8) click();
+    if (far < 60) return;
     const at = e.screenX / screen.width;
     void invoke("bar_dock", { dock: at < 0.34 ? "left" : at > 0.66 ? "right" : "center" });
     setTimeout(() => dispatchEvent(new Event("resize")), 50);

@@ -31,6 +31,8 @@ pub struct App {
     pub came_from: AtomicIsize,
     /// The bar is on screen.
     pub open: AtomicBool,
+    /// The version of Breeze that waits to be put in place.
+    pub waiting: Mutex<Option<String>>,
     /// Drawings are on screen: the overlay wants to know the pointer.
     pub drawings: Arc<AtomicBool>,
     pub shortcut_problem: Mutex<Option<String>>,
@@ -62,21 +64,37 @@ pub fn use_shortcut(app: &AppHandle, keys: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The menu of the icon near the clock; `update` is a version that waits.
-fn menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
+/// The menu of the icon near the clock.
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let a = app.state::<App>();
+    let hears = a.store.get().voice.listen;
+    // Copied: the menu is made on the main thread, which may want it too.
+    let waiting = a.waiting.lock().unwrap().clone();
+    let listen = MenuItem::with_id(app, "listen", if hears { "Pause listening" } else { "Listen again" }, true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Breeze", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
     let stop = MenuItem::with_id(app, "stop", "Stop what it is doing", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Breeze", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &stop, &settings, &PredefinedMenuItem::separator(app)?, &quit])?;
-    if let Some(v) = update {
+    let menu = Menu::with_items(app, &[&open, &stop, &listen, &settings, &PredefinedMenuItem::separator(app)?, &quit])?;
+    if let Some(v) = waiting {
         menu.prepend(&MenuItem::with_id(app, "update", format!("Restart to update to {v}"), true, None::<&str>)?)?;
     }
     Ok(menu)
 }
 
+/// After something it names has changed.
+pub fn new_menu(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id("breeze")
+        && let Ok(menu) = menu(app)
+    {
+        let _ = tray.set_menu(Some(menu));
+        let hears = app.state::<App>().store.get().voice.listen;
+        let _ = tray.set_tooltip(Some(if hears { "Breeze, listening" } else { "Breeze, not listening" }));
+    }
+}
+
 fn tray(app: &tauri::App) -> tauri::Result<()> {
-    let menu = menu(app.handle(), None)?;
+    let menu = menu(app.handle())?;
     TrayIconBuilder::with_id("breeze")
         .icon(tauri::include_image!("icons/tray-rest.png"))
         .tooltip("Breeze")
@@ -86,6 +104,10 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
             "open" => windows_::open_bar(app),
             "settings" => windows_::settings(app, ""),
             "stop" => app.state::<App>().session.stop(),
+            "listen" => {
+                let on = !app.state::<App>().store.get().voice.listen;
+                let _ = commands::mic(app.clone(), app.state::<App>(), on);
+            }
             "update" => {
                 let _ = update::install(app);
             }
@@ -167,6 +189,10 @@ fn main() {
             let h = app.handle().clone();
             let out = h.clone();
             let emit: Emit = Arc::new(move |e: Event| {
+                // Nobody sees the face move then.
+                if matches!(e, Event::Level { .. }) && !out.try_state::<App>().is_some_and(|a| a.open.load(Ordering::SeqCst)) {
+                    return;
+                }
                 windows_::before(&out, &e);
                 if let Some(a) = out.try_state::<App>() {
                     a.voice.live.engine(&e);
@@ -192,6 +218,7 @@ fn main() {
                 voice,
                 came_from: AtomicIsize::new(0),
                 open: AtomicBool::new(false),
+                waiting: Mutex::new(None),
                 drawings: Arc::default(),
                 shortcut_problem: Mutex::new(None),
                 through: AtomicBool::new(false),
@@ -200,6 +227,7 @@ fn main() {
             autostart::follow();
             windows_::create(app)?;
             tray(app)?;
+            new_menu(app.handle());
             tray::repaint(app.handle());
             icon::repaint(app.handle());
             // Never from a test run.
@@ -226,6 +254,7 @@ fn main() {
             } else {
                 windows_::open_bar(&h);
             }
+            windows_::hear(&h);
             Ok(())
         })
         .build(tauri::generate_context!())

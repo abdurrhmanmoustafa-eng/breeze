@@ -5,6 +5,7 @@
 pub mod body;
 pub mod clock;
 pub mod config;
+pub mod ears;
 pub mod event;
 pub mod eyes;
 pub mod grammar;
@@ -22,3 +23,4 @@ pub mod speed;
 pub mod store;
 pub mod voice;
 pub mod watch;
+pub mod whom;

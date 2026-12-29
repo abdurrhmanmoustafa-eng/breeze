@@ -57,7 +57,7 @@ async fn it_asks_through_the_program() {
     let listed = lines(&dir.join("started.txt"));
     assert!(listed[0].contains("key=[] at=[]") && listed[1].contains("key=[made-up] at=[https://gate.example/v1]"), "{listed:?}");
     std::fs::remove_file(dir.join("started.txt")).unwrap();
-    let ask = Ask { system: "RULES \"quoted\"\nsecond line".into(), text: "hello".into(), images: vec![vec![1, 2, 3]], thinking: Thinking::Quick, max_tokens: 100 };
+    let ask = Ask { system: "RULES \"quoted\"\nsecond line".into(), text: "hello".into(), images: vec![vec![1, 2, 3]], thinking: Thinking::Quick, max_tokens: 100, aside: false };
     for _ in 0..2 {
         let mut text = String::new();
         let used = line.stream("claude-opus-5-6", &ask, &mut Learned::default(), &mut |t| text.push_str(t)).await.unwrap();

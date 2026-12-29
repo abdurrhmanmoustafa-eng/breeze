@@ -362,13 +362,14 @@ pub fn instead<'a>(old: &str, now: &'a [Model]) -> Option<&'a Model> {
 
 // ---------------------------------------------------------------- one question
 
-/// It takes a second or two to start, so the next one is started ahead.
+/// It takes a second or two to start, so the next one is started ahead: one
+/// for the work, and one for small questions beside it.
 struct Ready {
     key: u64,
     child: Child,
     since: Instant,
 }
-static READY: Mutex<Option<Ready>> = Mutex::new(None);
+static READY: Mutex<[Option<Ready>; 2]> = Mutex::new([None, None]);
 
 fn key(model: &str, plan: bool, thinking: Thinking, system: &str) -> u64 {
     let mut h = DefaultHasher::new();
@@ -419,13 +420,13 @@ fn start(model: &str, plan: bool, thinking: Thinking, system: &str) -> Result<Ch
 }
 
 /// Have one waiting for the next question.
-pub fn warm(model: &str, use_key: bool, thinking: Thinking, system: &str) {
+pub fn warm(model: &str, use_key: bool, thinking: Thinking, system: &str, aside: bool) {
     let Some(plan) = alone(use_key) else {
         // First find out which sign-in it is started with.
         let (model, system) = (model.to_string(), system.to_string());
         tokio::spawn(async move {
             if check(use_key).await.is_ok() {
-                warm(&model, use_key, thinking, &system);
+                warm(&model, use_key, thinking, &system, aside);
             }
         });
         return;
@@ -433,27 +434,28 @@ pub fn warm(model: &str, use_key: bool, thinking: Thinking, system: &str) {
     // What is wrong is said when there is a question.
     let Ok(plan) = plan else { return };
     let key = key(model, plan, thinking, system);
-    let mut slot = READY.lock().unwrap_or_else(|e| e.into_inner());
+    let mut both = READY.lock().unwrap_or_else(|e| e.into_inner());
+    let slot = &mut both[aside as usize];
     if slot.as_mut().is_some_and(|r| r.key == key && r.since.elapsed() < KEEP / 2 && r.child.try_wait().is_ok_and(|s| s.is_none())) {
         return;
     }
     let Ok(child) = start(model, plan, thinking, system) else { return };
     let since = Instant::now();
     *slot = Some(Ready { key, child, since });
-    drop(slot);
+    drop(both);
     // Not wanted after all: it should not sit in memory.
     tokio::spawn(async move {
         refresh().await;
         tokio::time::sleep(KEEP).await;
-        let mut slot = READY.lock().unwrap_or_else(|e| e.into_inner());
+        let slot = &mut READY.lock().unwrap_or_else(|e| e.into_inner())[aside as usize];
         if slot.as_ref().is_some_and(|r| r.since == since) {
             *slot = None;
         }
     });
 }
 
-fn take(model: &str, plan: bool, thinking: Thinking, system: &str) -> Option<Child> {
-    let mut r = READY.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+fn take(model: &str, plan: bool, thinking: Thinking, system: &str, aside: bool) -> Option<Child> {
+    let mut r = READY.lock().unwrap_or_else(|e| e.into_inner())[aside as usize].take()?;
     let alive = r.child.try_wait().is_ok_and(|s| s.is_none());
     (alive && r.key == key(model, plan, thinking, system)).then_some(r.child)
 }
@@ -467,7 +469,7 @@ pub async fn stream(model: &str, use_key: bool, ask: &Ask, on_text: &mut (dyn Fn
             alone(use_key).unwrap_or(Ok(false))?
         }
     };
-    let mut child = match take(model, plan, ask.thinking, &ask.system) {
+    let mut child = match take(model, plan, ask.thinking, &ask.system, ask.aside) {
         Some(c) => c,
         None => start(model, plan, ask.thinking, &ask.system)?,
     };
@@ -492,11 +494,14 @@ pub async fn stream(model: &str, use_key: bool, ask: &Ask, on_text: &mut (dyn Fn
     // It may have quit already; then it says why.
     let _ = sent.await;
     drop(to);
-    let (next, thinking, system) = (model.to_string(), ask.thinking, ask.system.clone());
+    let (next, thinking, system, aside) = (model.to_string(), ask.thinking, ask.system.clone(), ask.aside);
     let ahead = tokio::spawn(async move {
         // Not in the way of the answer that is wanted now.
         tokio::time::sleep(Duration::from_millis(700)).await;
-        warm(&next, use_key, thinking, &system);
+        // Work goes on; a small question may stay the only one.
+        if !aside {
+            warm(&next, use_key, thinking, &system, false);
+        }
     });
 
     // Who pays has to be known by the time the answer is counted.

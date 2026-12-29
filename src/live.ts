@@ -12,7 +12,8 @@ export type LiveEv =
   | { kind: "live_sound"; pcm: string }
   | { kind: "live_hush" }
   | { kind: "live_state"; state: "connecting" | "ready" | "resting" }
-  | { kind: "aloud"; text: string };
+  | { kind: "aloud"; text: string }
+  | { kind: "level"; level: number };
 
 type Link = { send?: (text: string) => void; sound?: (pcm: string) => void; hush?: () => void; level: () => number; stop: () => void };
 

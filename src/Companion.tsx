@@ -232,7 +232,7 @@ export function Companion({ px, py, mine, phase }: { px: (x: number) => number; 
         </svg>
       </div>
       {face && (
-        <div ref={pal} className="pal">
+        <div ref={pal} className="pal" data-home={leaving || !MOOD[phase]}>
           <Face mood={MOOD[phase] ?? (leaving || phase === "idle" ? "glad" : "calm")} senses={sense} size={58} off={!mine} />
         </div>
       )}

@@ -1120,7 +1120,7 @@ impl Actor {
                 Out::Say { text, phrase } => self.session.say(Said { text, spoken: true, phrase: Some(phrase) }),
                 Out::Answer(id, yes) => self.session.answer(id, yes),
                 Out::Stop => self.session.stop(),
-                Out::Heard { text, done } => self.tell(Event::Heard { text, done }),
+                Out::Heard { text, done } => self.tell(Event::Heard { text, done, whose: "mine" }),
                 Out::Sound(pcm) => self.tell(Event::LiveSound { pcm }),
                 Out::Hush => self.tell(Event::LiveHush),
                 Out::Ready => {

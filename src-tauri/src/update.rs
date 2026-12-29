@@ -64,11 +64,9 @@ fn set(app: &AppHandle, s: State) {
     };
     let menu_changes = matches!(s, State::Ready { .. }) || matches!(app.state::<Updates>().state(), State::Ready { .. });
     *app.state::<Updates>().state.lock().unwrap_or_else(|e| e.into_inner()) = s.clone();
-    if menu_changes
-        && let Some(tray) = app.tray_by_id("breeze")
-        && let Ok(menu) = crate::menu(app, version.as_deref())
-    {
-        let _ = tray.set_menu(Some(menu));
+    if menu_changes && let Some(a) = app.try_state::<App>() {
+        *a.waiting.lock().unwrap() = version;
+        crate::new_menu(app);
     }
     let _ = app.emit("update", s);
 }
@@ -157,7 +155,7 @@ fn count(text: &str, version: &str) -> u32 {
 fn nobody_minds(app: &AppHandle) -> bool {
     let a = app.state::<App>();
     let busy = a.session.busy().load(Ordering::SeqCst) || a.open.load(Ordering::SeqCst) || a.drawings.load(Ordering::SeqCst);
-    !busy && !a.voice.is_on() && !windows_::settings_open(app) && untouched() > AWAY
+    !busy && !a.voice.spoken_to_within(AWAY) && !windows_::settings_open(app) && untouched() > AWAY
 }
 
 fn untouched() -> Duration {

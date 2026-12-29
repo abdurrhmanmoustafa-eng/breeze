@@ -36,6 +36,12 @@ fn other_job(id: &str) -> bool {
     .any(|w| id.contains(w))
 }
 
+/// A model that answers in words.
+pub fn writes(id: &str) -> bool {
+    let id = short(id);
+    !other_job(&id) && !talks(&id)
+}
+
 /// Can it look at the screen? None when the name does not say.
 fn sees(id: &str) -> Option<bool> {
     const YES: &[&str] = &[
