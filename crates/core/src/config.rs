@@ -153,6 +153,8 @@ pub struct Voice {
     /// Hear the user. With `Ears::Local` that is always, since the sound stays
     /// on this PC. With the others, while the bar is open.
     pub listen: bool,
+    /// The user has read that it listens all the time.
+    pub told: bool,
     /// Only take what is said with its name.
     pub name_only: bool,
     pub ears: Ears,
@@ -172,6 +174,7 @@ impl Default for Voice {
     fn default() -> Voice {
         Voice {
             listen: true,
+            told: false,
             name_only: false,
             ears: Ears::Local,
             endpoint: None,

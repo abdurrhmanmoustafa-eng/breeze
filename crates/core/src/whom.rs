@@ -95,7 +95,13 @@ pub fn read(text: &str, s: &Scene, app: &dyn Fn(&str) -> bool) -> Call {
             let name = l[0]["open ".len()..].trim_matches('"').to_string();
             return if app(&name) { Call::Mine(words) } else { Call::Maybe };
         }
-        Some(Quick::Lines(_)) => return Call::Mine(words),
+        // Looking around does no harm. A key can: a video that says "press
+        // enter" must not press it, nor somebody's "go back" lose a page.
+        Some(Quick::Lines(l)) => {
+            let harmless = l.iter().all(|l| l.starts_with("scroll ") || ["press ctrl+tab", "press ctrl+shift+tab", "press pagedown", "press pageup"].contains(&l.as_str()));
+            let spelt = low.starts_with("press ");
+            return if harmless || s.talking() && !spelt { Call::Mine(words) } else { Call::Maybe };
+        }
         Some(Quick::Clear) if s.talking() => return Call::Mine(words),
         _ => {}
     }
@@ -128,9 +134,9 @@ fn name(word: &str) -> Option<Name> {
     let long = w.windows(2).any(|p| p == ['e', 'e']);
     w.dedup();
     let w: String = w.into_iter().collect();
-    const SURE: [&str; 31] = [
+    const SURE: [&str; 33] = [
         "brez", "breze", "brezes", "brezy", "brese", "brec", "brece", "breas", "brease", "breaz", "breaze", "brezase", "breasase", "bries", "briese", "brieze", "briece", "briase", "brias",
-        "brise", "brize", "briz", "preas", "prease", "preaze", "prez", "preze", "prese", "prece", "prezase", "bres",
+        "brise", "brize", "briz", "preas", "prease", "preaze", "prez", "preze", "prese", "prece", "prezase", "bres", "plezase", "plezas",
     ];
     const NEAR: [&str; 18] = ["bref", "grease", "grece", "greas", "greze", "greces", "freze", "frezase", "frese", "blease", "bleze", "brief", "brif", "breathe", "breath", "brice", "brie", "bred"];
     if SURE.contains(&w.as_str()) || w == "bre" && long {
@@ -362,7 +368,7 @@ mod tests {
         assert_eq!(quiet("No Breeze, the other one"), mine("No, the other one"));
         assert_eq!(quiet("Stop, Breeze."), mine("Stop"));
         assert_eq!(quiet("Breeze I finished my homework"), mine("I finished my homework"));
-        for t in ["Breeze", "Hey Breeze.", "Hi breez", "okay, Breee!", "Freeze."] {
+        for t in ["Breeze", "Hey Breeze.", "Hi breez", "okay, Breee!", "Freeze.", "Plezase"] {
             assert_eq!(quiet(t), Call::Name, "{t}");
         }
     }
@@ -370,7 +376,7 @@ mod tests {
     /// All of these came out of the recogniser for "Breeze".
     #[test]
     fn its_name_is_known_in_every_spelling() {
-        for n in ["Breez", "breeze", "Breece", "Bries", "Preease", "Breezase", "Breease", "Breee", "Breeese", "Briase", "Freeze", "Greease", "Blease", "Freezase", "Brief", "Breef", "Brees"] {
+        for n in ["Breez", "breeze", "Breece", "Bries", "Preease", "Breezase", "Breease", "Breee", "Breeese", "Briase", "Freeze", "Greease", "Blease", "Freezase", "Brief", "Breef", "Brees", "Plezase"] {
             for t in [format!("{n}, open the browser"), format!("Hey {n}, scroll down"), format!("{n} search for shoes")] {
                 assert!(matches!(quiet(&t), Call::Mine(_)), "{t}: {:?}", quiet(&t));
             }
@@ -430,8 +436,12 @@ mod tests {
             assert_eq!(quiet(t), Call::Maybe, "{t}");
         }
         // What only a computer can be told needs no question.
-        for t in ["Open Spotify", "Scroll down a bit", "next tab", "undo that"] {
+        for t in ["Open Spotify", "Scroll down a bit", "next tab"] {
             assert_eq!(quiet(t), mine(t), "{t}");
+        }
+        // Unless it could do harm.
+        for t in ["undo that", "go back", "reload the page", "press enter"] {
+            assert_eq!(quiet(t), Call::Maybe, "{t}");
         }
     }
 
@@ -464,6 +474,8 @@ mod tests {
         assert_eq!(read("no, the blue one", &s, &apps), Call::Maybe);
         assert_eq!(read("yeah okay", &s, &apps), Call::No);
         assert_eq!(read("no, the blue one", &Scene::default(), &apps), Call::No);
+        assert_eq!(read("undo that", &s, &apps), mine("undo that"));
+        assert_eq!(read("press enter", &s, &apps), Call::Maybe);
         assert_eq!(read("the red shoes in my size", &Scene { awake: true, ..Default::default() }, &apps), mine("the red shoes in my size"));
         assert_eq!(read("stop", &Scene { busy: true, ..Default::default() }, &apps), mine("stop"));
     }

@@ -18,7 +18,6 @@ const MOOD: Record<Phase, Mood> = { idle: "calm", thinking: "think", working: "w
 const ROAMS: Phase[] = ["thinking", "working", "paused"];
 /** Called by voice while it was away, it leaves again after this long. */
 const VISIT = 7000;
-const TOLD = "told-that-it-listens";
 
 type Words = { text: string; whose: "mine" | "name" | "maybe" };
 
@@ -38,7 +37,6 @@ export function Bar() {
   const [reply, setReply] = useState("");
   const [copied, setCopied] = useState(false);
   const [live, setLive] = useState<"connecting" | "ready" | "resting">("connecting");
-  const [told, setTold] = useState(() => !!localStorage.getItem(TOLD));
   const sense = useRef(senses());
   const mark = useRef<HTMLButtonElement>(null);
   const [flash, setFlash] = useState<"glad" | "sorry" | "">("");
@@ -270,7 +268,7 @@ export function Bar() {
               ? "Type or just talk"
               : "Type here"
             : state);
-  const listens = hearing?.state === "ready" && config.voice.ears === "local" && !told && typing && !busy && picked;
+  const listens = hearing?.state === "ready" && config.voice.ears === "local" && !config.voice.told && typing && !busy && picked;
 
   return (
     <div className="frame" ref={frame} data-dock={config.dock}>
@@ -406,13 +404,7 @@ export function Bar() {
         <div className="card">
           <p>Breeze now listens all the time, so you can just talk to it. The sound stays on this PC. Click its face to pause.</p>
           <div className="row">
-            <button
-              className="solid"
-              onClick={() => {
-                localStorage.setItem(TOLD, "1");
-                setTold(true);
-              }}
-            >
+            <button className="solid" onClick={() => void invoke("save_settings", { patch: { voice: { ...config.voice, told: true } } })}>
               Got it
             </button>
           </div>

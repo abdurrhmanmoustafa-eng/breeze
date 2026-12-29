@@ -66,6 +66,10 @@ pub struct Voice {
     on: Arc<AtomicBool>,
     /// Breeze is reading a reply aloud: don't listen to itself.
     deaf: Arc<AtomicBool>,
+    /// The sentence that is being said is for somebody else. Its end is still
+    /// read, but no more guesses are made: talk and videos would keep the
+    /// processor busy for nothing.
+    bored: Arc<AtomicBool>,
     hearing: Arc<Mutex<Hearing>>,
     /// When something was last said to it.
     spoken: Arc<Mutex<Option<Instant>>>,
@@ -78,7 +82,7 @@ impl Voice {
         let over = tx.clone();
         let ended = Arc::new(move |why: String, fix| drop(over.send(Msg::Ended(Some((why, fix))))));
         let live = Live::start(store.clone(), session.clone(), emit.clone(), ended, &rt);
-        let v = Voice { tx: tx.clone(), on: Arc::default(), deaf: Arc::default(), hearing: Arc::default(), spoken: Arc::default(), live };
+        let v = Voice { tx: tx.clone(), on: Arc::default(), deaf: Arc::default(), bored: Arc::default(), hearing: Arc::default(), spoken: Arc::default(), live };
         let me = v.clone();
         let _ = std::thread::Builder::new().name("breeze-voice".into()).spawn(move || {
             let _ = freefall_windows::win::init();
@@ -404,6 +408,8 @@ impl Ear {
                 if done {
                     self.others = Some(Instant::now());
                     self.next();
+                } else if text.split_whitespace().count() >= 4 && !self.session.busy().load(Ordering::SeqCst) {
+                    self.me.bored.store(true, Ordering::SeqCst);
                 }
             }
         }
@@ -536,10 +542,10 @@ impl Ear {
                 }
                 let (sound, from) = channel();
                 let mic = Mic::open(self.emit.clone(), move |pcm| drop(sound.send(pcm)))?;
-                let (tx, deaf) = (self.me.tx.clone(), self.me.deaf.clone());
+                let (tx, deaf, bored) = (self.me.tx.clone(), self.me.deaf.clone(), self.me.bored.clone());
                 std::thread::Builder::new()
                     .name("breeze-ears".into())
-                    .spawn(move || listen(from, tx, deaf))
+                    .spawn(move || listen(from, tx, deaf, bored))
                     .map_err(|e| (e.to_string(), ""))?;
                 Ok(Engine::Local { mic })
             }
@@ -568,7 +574,7 @@ impl Ear {
 
 /// The ears on this PC, on their own thread: sound in, words out. Ends when
 /// the microphone is closed.
-fn listen(sound: Receiver<Vec<i16>>, tx: Sender<Msg>, deaf: Arc<AtomicBool>) {
+fn listen(sound: Receiver<Vec<i16>>, tx: Sender<Msg>, deaf: Arc<AtomicBool>, bored: Arc<AtomicBool>) {
     let ears = match ears::Ears::load() {
         Ok(e) => e,
         Err(why) => return drop(tx.send(Msg::Ended(Some((why, "voice"))))),
@@ -599,13 +605,15 @@ fn listen(sound: Receiver<Vec<i16>>, tx: Sender<Msg>, deaf: Arc<AtomicBool>) {
             continue;
         }
         for clip in cut.feed(&pcm) {
-            heard(ears.text(&clip), true);
+            // Of a long speech to somebody else only the end matters: "…, Breeze".
+            let skip = if bored.swap(false, Ordering::SeqCst) { clip.len().saturating_sub(RATE as usize * 10) } else { 0 };
+            heard(ears.text(&clip[skip..]), true);
             at = 0;
         }
         // A guess now and then while somebody speaks. It must not take more
         // than a quarter of the time, and a long speech is not for Breeze.
         let new = Duration::from_millis((cut.buf.len().saturating_sub(at)) as u64 * 1000 / RATE as u64);
-        if cut.speech_ms >= 300 && cut.quiet_ms < 200 && cut.buf.len() < RATE as usize * 12 && new >= Duration::from_millis(500).max(took * 3) {
+        if !bored.load(Ordering::SeqCst) && cut.speech_ms >= 300 && cut.quiet_ms < 200 && cut.buf.len() < RATE as usize * 12 && new >= Duration::from_millis(500).max(took * 3) {
             let began = Instant::now();
             let text = ears.text(&cut.buf);
             took = began.elapsed();

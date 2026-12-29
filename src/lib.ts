@@ -33,6 +33,8 @@ export type Endpoint = {
 };
 export type Voice = {
   listen: boolean;
+  /** The user has read that it listens all the time. */
+  told: boolean;
   /** Only what is said with its name. */
   name_only: boolean;
   ears: "local" | "windows" | "endpoint" | "live";
