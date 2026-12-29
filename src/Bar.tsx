@@ -193,9 +193,18 @@ export function Bar() {
     setTimeout(() => input.current?.focus(), 30);
   });
   useEffect(() => {
-    const blur = () => setTyping(false);
+    // A click takes the keyboard away and gives it back in a moment. Nothing
+    // may move or vanish under the mouse until its button is up again.
+    let left = 0;
+    const blur = () => {
+      clearTimeout(left);
+      left = window.setTimeout(() => !document.hasFocus() && setTyping(false), 250);
+    };
     addEventListener("blur", blur);
-    return () => removeEventListener("blur", blur);
+    return () => {
+      clearTimeout(left);
+      removeEventListener("blur", blur);
+    };
   }, []);
   const quiet = !busy && !ask && !question && !error && !reply && !heard && !typing && !text;
   useEffect(() => {
